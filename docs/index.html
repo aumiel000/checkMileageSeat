@@ -48,17 +48,39 @@
       </div>
 
       <!-- Update Info & Refresh -->
-      <div class="flex items-center space-x-3">
+      <div class="flex items-center space-x-2">
         <div class="hidden md:flex items-center space-x-2 bg-slate-800/80 px-3 py-1.5 rounded-full border border-slate-700 text-xs">
           <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           <span class="text-slate-300">데이터 갱신: <span id="last-updated" class="font-bold text-white">불러오는 중...</span></span>
         </div>
-        <button onclick="openRefreshModal()" class="bg-kal-blue hover:bg-blue-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition shadow flex items-center space-x-1">
-          <i class="fa-solid fa-rotate mr-1"></i> 데이터 새로고침
+        <button id="btn-quick-refresh" onclick="handleQuickRefresh()" class="bg-kal-blue hover:bg-blue-600 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition shadow flex items-center space-x-1.5" title="클릭 시 GitHub Actions 워크플로우를 즉시 실행하고 완료되면 자동 갱신합니다">
+          <i id="refresh-btn-icon" class="fa-solid fa-rotate"></i>
+          <span id="refresh-btn-text">데이터 새로고침</span>
+        </button>
+        <button onclick="openRefreshModal()" class="bg-slate-800/80 hover:bg-slate-700 text-slate-200 hover:text-white text-xs px-2.5 py-1.5 rounded-lg border border-slate-700 transition" title="새로고침 토큰 설정 및 수동 실행">
+          <i class="fa-solid fa-gear"></i>
         </button>
       </div>
     </div>
   </header>
+
+  <!-- Live Sync Status Banner -->
+  <div id="sync-status-bar" class="hidden border-b transition-all">
+    <div class="max-w-7xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+      <div class="flex items-center space-x-2 min-w-0">
+        <i id="sync-status-icon" class="fa-solid fa-spinner fa-spin shrink-0"></i>
+        <span id="sync-status-msg" class="font-semibold truncate">GitHub Actions 실행 중...</span>
+      </div>
+      <div class="flex items-center space-x-3 shrink-0">
+        <a id="sync-status-link" href="https://github.com/aumiel000/checkMileageSeat/actions/workflows/seat_monitor.yml" target="_blank" class="underline font-bold hover:opacity-80 hidden">
+          실행 로그 보기 ↗
+        </a>
+        <button onclick="hideSyncBanner()" class="opacity-70 hover:opacity-100 px-1" title="배너 닫기">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- Navigation Tabs -->
   <div class="bg-white border-b border-slate-200">
@@ -303,74 +325,73 @@
     </div>
   </div>
 
-  <!-- Refresh Modal -->
+  <!-- Refresh Settings Modal -->
   <div id="modal-refresh" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
       <div class="flex justify-between items-center border-b border-slate-100 pb-3">
         <div>
           <h3 class="font-bold text-slate-800 text-base flex items-center">
-            <i class="fa-solid fa-rotate text-kal-blue mr-2"></i> 좌석 데이터 갱신 안내
+            <i class="fa-solid fa-rotate text-kal-blue mr-2"></i> 원클릭 데이터 새로고침 설정
           </h3>
-          <p class="text-[11px] text-slate-500 mt-0.5">최신 마일리지 좌석 데이터를 갱신하는 2가지 방법입니다.</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">토큰을 1회만 저장해 두면 이후 [데이터 새로고침] 클릭 즉시 자동 실행·반영됩니다.</p>
         </div>
         <button onclick="closeRefreshModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
       </div>
 
-      <!-- Auto Update Info -->
-      <div class="bg-blue-50/70 border border-blue-100 rounded-xl p-3 text-xs text-blue-900 space-y-1">
-        <div class="font-bold flex items-center">
-          <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-2 animate-pulse"></span>
-          자동 갱신 주기: 매시 정각마다 자동 실행 (1시간 주기, 밴 방지)
-        </div>
-        <p class="text-[11px] text-blue-700 leading-relaxed">
-          수동으로 새로고침하지 않아도 GitHub Actions가 <b>매시 정각마다</b> 대한항공 전체 노선을 자동 검사하여 웹사이트 데이터를 최신 상태로 갱신합니다.
-        </p>
-      </div>
-
-      <!-- Option 1: Tokenless One-Click (Recommended) -->
-      <div class="border border-emerald-200 bg-emerald-50/50 rounded-xl p-4 space-y-2">
+      <!-- One-Click PAT Setup (Primary) -->
+      <div class="border border-blue-200 bg-blue-50/50 rounded-xl p-4 space-y-3">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-black text-emerald-800 bg-emerald-200/80 px-2 py-0.5 rounded">방법 1 • 추천 (토큰 불필요)</span>
-          <span class="text-[11px] text-emerald-700 font-semibold">소요 시간: 3초</span>
+          <span class="text-xs font-black text-blue-800 bg-blue-200/80 px-2 py-0.5 rounded">원클릭 자동 새로고침 설정</span>
+          <span id="token-saved-badge" class="hidden text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+            <i class="fa-solid fa-check mr-1"></i>토큰 저장됨
+          </span>
         </div>
-        <h4 class="font-bold text-slate-800 text-sm">GitHub 웹에서 [Run workflow] 원클릭 실행</h4>
-        <p class="text-xs text-slate-600 leading-relaxed">
-          GitHub에 로그인되어 있으시면, 별도의 복잡한 Personal Access Token 발급 없이 <b>아래 버튼을 누른 후 [Run workflow] 파란색 버튼만 클릭</b>하시면 즉시 좌석 조회가 시작됩니다!
-        </p>
-        <a href="https://github.com/aumiel000/checkMileageSeat/actions/workflows/seat_monitor.yml" target="_blank" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-lg text-xs flex items-center justify-center space-x-2 shadow transition mt-2">
-          <i class="fa-brands fa-github text-sm"></i>
-          <span>GitHub Actions 실행 페이지로 바로가기 ➔</span>
-        </a>
-      </div>
 
-      <!-- Option 2: Local PC Execution -->
-      <div class="border border-slate-200 bg-slate-50/60 rounded-xl p-3.5 space-y-1 text-xs text-slate-700">
-        <div class="font-bold text-slate-800 flex items-center">
-          <i class="fa-solid fa-laptop text-slate-500 mr-1.5"></i> 방법 2 • 내 컴퓨터에서 실시간 조회 (토큰 불필요)
+        <div class="text-[11px] text-slate-600 leading-relaxed space-y-1">
+          <p>아래 링크에서 <b>Fine-grained Token</b>을 발급받아 한 번만 저장하세요 (내 브라우저에만 안전하게 저장됨):</p>
+          <ol class="list-decimal list-inside space-y-0.5 text-slate-700 font-medium pl-1">
+            <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" class="text-kal-blue underline font-bold">GitHub 토큰 발급 페이지 열기 ↗</a></li>
+            <li>Repository access → <b>Only select repositories</b> → <code>checkMileageSeat</code> 선택</li>
+            <li>Repository permissions → <b>Actions: Read and write</b> 선택 후 생성</li>
+          </ol>
         </div>
-        <p class="text-[11px] text-slate-600 leading-relaxed">
-          프로젝트 폴더의 <code>run_web.bat</code>을 실행하시면 내 컴퓨터에서 직접 대한항공 API를 실시간 조회하므로 대기 시간 없이 즉시 최신 결과를 확인하실 수 있습니다.
-        </p>
-      </div>
 
-      <!-- Option 3 (Advanced): GitHub PAT in Browser (Collapsed) -->
-      <details class="text-xs text-slate-500 border border-slate-100 rounded-lg p-2.5">
-        <summary class="cursor-pointer font-semibold text-slate-600 hover:text-slate-800">고급: 브라우저에서 토큰(PAT)으로 직접 트리거하기</summary>
-        <div class="mt-3 space-y-2 pt-2 border-t border-slate-100">
+        <div class="space-y-2 pt-1">
           <div>
-            <label class="block text-[11px] font-semibold text-slate-700 mb-0.5">저장소</label>
-            <input type="text" id="gh-repo" value="aumiel000/checkMileageSeat" class="w-full bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5 text-xs font-mono">
+            <label class="block text-[11px] font-semibold text-slate-700 mb-0.5">저장소 (owner/repo)</label>
+            <input type="text" id="gh-repo" value="aumiel000/checkMileageSeat" class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono">
           </div>
           <div>
             <label class="block text-[11px] font-semibold text-slate-700 mb-0.5">GitHub Personal Access Token (PAT)</label>
-            <input type="password" id="gh-token" placeholder="ghp_xxxxxxxxxxxx" class="w-full bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5 text-xs font-mono">
+            <input type="password" id="gh-token" placeholder="github_pat_xxxx 또는 ghp_xxxx" class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono">
           </div>
-          <button onclick="triggerGitHubAction()" class="bg-kal-blue hover:bg-blue-600 text-white font-bold px-3 py-1.5 rounded text-xs shadow">
-            토큰으로 워크플로우 실행
-          </button>
-          <div id="refresh-status" class="hidden text-xs p-2 rounded bg-blue-50 text-blue-700 mt-1"></div>
+          <div class="flex items-center gap-2 pt-1">
+            <button onclick="saveTokenAndRefresh()" class="flex-1 bg-kal-blue hover:bg-blue-600 text-white font-bold px-3 py-2 rounded-lg text-xs shadow transition flex items-center justify-center space-x-1.5">
+              <i class="fa-solid fa-bolt"></i>
+              <span>토큰 저장 후 즉시 새로고침</span>
+            </button>
+            <button id="btn-clear-token" onclick="clearSavedToken()" class="hidden bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-bold px-3 py-2 rounded-lg text-xs transition" title="브라우저에 저장된 토큰 삭제">
+              삭제
+            </button>
+          </div>
+          <div id="refresh-status" class="hidden text-xs p-2.5 rounded-lg mt-1"></div>
         </div>
-      </details>
+      </div>
+
+      <!-- Auto Update Info -->
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 space-y-1">
+        <div class="font-bold flex items-center text-slate-800">
+          <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-2 animate-pulse"></span>
+          자동 갱신: 매시 정각마다 자동 실행 (러너 실행 중일 때)
+        </div>
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+          토큰 없이 직접 실행하려면 아래 버튼으로 GitHub Actions 페이지에 이동해 <b>[Run workflow]</b>를 누르실 수도 있습니다.
+        </p>
+        <a id="gh-actions-direct-link" href="https://github.com/aumiel000/checkMileageSeat/actions/workflows/seat_monitor.yml" target="_blank" class="inline-flex items-center space-x-1.5 text-xs font-bold text-emerald-700 hover:underline pt-1">
+          <i class="fa-brands fa-github"></i>
+          <span>GitHub Actions 실행 페이지로 직접 이동 ➔</span>
+        </a>
+      </div>
 
       <div class="flex justify-end pt-1">
         <button onclick="closeRefreshModal()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-4 py-1.5 rounded-lg text-xs">닫기</button>
@@ -884,52 +905,283 @@
       });
     }
 
-    function openRefreshModal() { document.getElementById('modal-refresh').classList.remove('hidden'); }
-    function closeRefreshModal() { document.getElementById('modal-refresh').classList.add('hidden'); }
+    const STORAGE_KEY_TOKEN = 'kal_gh_token';
+    const STORAGE_KEY_REPO = 'kal_gh_repo';
+    const DEFAULT_GH_REPO = 'aumiel000/checkMileageSeat';
+    let syncPollTimer = null;
+    let isRefreshingWorkflow = false;
 
-    async function triggerGitHubAction() {
-      const repo = document.getElementById('gh-repo').value.trim();
+    function getSavedRepo() {
+      return (localStorage.getItem(STORAGE_KEY_REPO) || DEFAULT_GH_REPO).trim();
+    }
+
+    function getSavedToken() {
+      return (localStorage.getItem(STORAGE_KEY_TOKEN) || '').trim();
+    }
+
+    function syncModalFields() {
+      const repo = getSavedRepo();
+      const token = getSavedToken();
+      const repoInput = document.getElementById('gh-repo');
+      const tokenInput = document.getElementById('gh-token');
+      const badge = document.getElementById('token-saved-badge');
+      const clearBtn = document.getElementById('btn-clear-token');
+      const directLink = document.getElementById('gh-actions-direct-link');
+      if (repoInput) repoInput.value = repo;
+      if (tokenInput) tokenInput.value = token;
+      if (badge) badge.classList.toggle('hidden', !token);
+      if (clearBtn) clearBtn.classList.toggle('hidden', !token);
+      if (directLink) directLink.href = `https://github.com/${repo}/actions/workflows/seat_monitor.yml`;
+    }
+
+    function openRefreshModal() {
+      syncModalFields();
+      document.getElementById('refresh-status').classList.add('hidden');
+      document.getElementById('modal-refresh').classList.remove('hidden');
+    }
+
+    function closeRefreshModal() {
+      document.getElementById('modal-refresh').classList.add('hidden');
+    }
+
+    function setRefreshButtonBusy(busy, label = '수집 중...') {
+      isRefreshingWorkflow = busy;
+      const btn = document.getElementById('btn-quick-refresh');
+      const icon = document.getElementById('refresh-btn-icon');
+      const text = document.getElementById('refresh-btn-text');
+      if (btn) btn.disabled = busy;
+      if (icon) {
+        icon.className = busy ? 'fa-solid fa-rotate fa-spin' : 'fa-solid fa-rotate';
+      }
+      if (text) text.innerText = busy ? label : '데이터 새로고침';
+    }
+
+    function showSyncBanner(type, message, linkUrl = null) {
+      const bar = document.getElementById('sync-status-bar');
+      const icon = document.getElementById('sync-status-icon');
+      const msg = document.getElementById('sync-status-msg');
+      const link = document.getElementById('sync-status-link');
+
+      const styles = {
+        info: { bar: 'bg-blue-50 border-blue-200 text-blue-900', icon: 'fa-solid fa-spinner fa-spin text-kal-blue shrink-0' },
+        success: { bar: 'bg-emerald-50 border-emerald-200 text-emerald-900', icon: 'fa-solid fa-circle-check text-emerald-600 shrink-0' },
+        error: { bar: 'bg-red-50 border-red-200 text-red-900', icon: 'fa-solid fa-circle-exclamation text-red-600 shrink-0' }
+      };
+      const st = styles[type] || styles.info;
+
+      bar.className = `border-b transition-all ${st.bar}`;
+      icon.className = st.icon;
+      msg.innerText = message;
+
+      if (linkUrl) {
+        link.href = linkUrl;
+        link.classList.remove('hidden');
+      } else {
+        link.classList.add('hidden');
+      }
+    }
+
+    function hideSyncBanner() {
+      document.getElementById('sync-status-bar').classList.add('hidden');
+    }
+
+    function stopSyncPolling() {
+      if (syncPollTimer) {
+        clearTimeout(syncPollTimer);
+        syncPollTimer = null;
+      }
+    }
+
+    function formatElapsed(ms) {
+      const sec = Math.max(0, Math.floor(ms / 1000));
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return m > 0 ? `${m}분 ${s}초` : `${s}초`;
+    }
+
+    function handleQuickRefresh() {
+      if (isRefreshingWorkflow) return;
+      const token = getSavedToken();
+      const repo = getSavedRepo();
+      if (!token) {
+        openRefreshModal();
+        return;
+      }
+      triggerGitHubAction(repo, token);
+    }
+
+    function saveTokenAndRefresh() {
+      const repo = document.getElementById('gh-repo').value.trim() || DEFAULT_GH_REPO;
       const token = document.getElementById('gh-token').value.trim();
       const statusBox = document.getElementById('refresh-status');
 
-      if (!repo) {
-        alert('저장소 이름(username/repo)을 입력해주세요.');
-        return;
-      }
       if (!token) {
-        alert('GitHub Token이 필요합니다. 없을 경우 GitHub 웹사이트 Actions 탭에서 직접 [Run workflow]를 누르실 수 있습니다.');
+        statusBox.className = 'text-xs p-2.5 rounded-lg bg-red-50 text-red-700 block';
+        statusBox.innerText = 'GitHub Personal Access Token을 입력해 주세요.';
         return;
       }
 
-      statusBox.className = 'text-xs p-2.5 rounded bg-blue-50 text-blue-700 block';
-      statusBox.innerText = 'GitHub Actions 워크플로우를 트리거하는 중...';
+      localStorage.setItem(STORAGE_KEY_REPO, repo);
+      localStorage.setItem(STORAGE_KEY_TOKEN, token);
+      syncModalFields();
+      closeRefreshModal();
+      triggerGitHubAction(repo, token);
+    }
+
+    function clearSavedToken() {
+      localStorage.removeItem(STORAGE_KEY_TOKEN);
+      syncModalFields();
+      const statusBox = document.getElementById('refresh-status');
+      statusBox.className = 'text-xs p-2.5 rounded-lg bg-slate-100 text-slate-700 block';
+      statusBox.innerText = '브라우저에 저장된 토큰이 삭제되었습니다.';
+    }
+
+    async function triggerGitHubAction(repoArg, tokenArg) {
+      const repo = (repoArg || getSavedRepo()).trim();
+      const token = (tokenArg || getSavedToken()).trim();
+
+      if (!token) {
+        openRefreshModal();
+        return;
+      }
+
+      stopSyncPolling();
+      setRefreshButtonBusy(true, '실행 요청 중...');
+      const prevUpdatedAt = globalDataset?.updated_at || '';
+      const triggerTime = Date.now();
+      const actionsPageUrl = `https://github.com/${repo}/actions/workflows/seat_monitor.yml`;
+
+      showSyncBanner('info', 'GitHub Actions 워크플로우 실행을 요청하는 중...', actionsPageUrl);
 
       try {
         const res = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/seat_monitor.yml/dispatches`, {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${token}`,
-            'Accept': 'application/vnd.github.v3+json',
+            'Accept': 'application/vnd.github+json',
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({ ref: 'main' })
         });
 
         if (res.status === 204) {
-          statusBox.className = 'text-xs p-2.5 rounded bg-green-50 text-green-700 block';
-          statusBox.innerText = '✅ 성공! GitHub Actions가 실행되었습니다. 약 1~2분 뒤 새로고침하시면 최신 데이터가 반영됩니다.';
+          setRefreshButtonBusy(true, '수집 중...');
+          showSyncBanner('info', '워크플로우가 시작되었습니다! 러너(CMD 창) 작업 진행 상태를 자동 확인 중...', actionsPageUrl);
+          pollWorkflowStatus(repo, token, triggerTime, prevUpdatedAt, actionsPageUrl);
         } else {
-          const err = await res.json();
-          statusBox.className = 'text-xs p-2.5 rounded bg-red-50 text-red-700 block';
-          statusBox.innerText = `❌ 오류: ${err.message || '실행 실패'}`;
+          let errMsg = `HTTP ${res.status}`;
+          try {
+            const err = await res.json();
+            if (err && err.message) errMsg = err.message;
+          } catch (_) {}
+
+          setRefreshButtonBusy(false);
+          if (res.status === 401 || res.status === 403) {
+            showSyncBanner('error', `토큰 권한 오류(${errMsg}). 설정(⚙)에서 Actions: Read and write 권한이 있는 토큰을 확인해 주세요.`, actionsPageUrl);
+            openRefreshModal();
+          } else {
+            showSyncBanner('error', `워크플로우 실행 실패: ${errMsg}`, actionsPageUrl);
+          }
         }
       } catch (e) {
-        statusBox.className = 'text-xs p-2.5 rounded bg-red-50 text-red-700 block';
-        statusBox.innerText = `네트워크 오류: ${e}`;
+        setRefreshButtonBusy(false);
+        showSyncBanner('error', `네트워크 오류로 실행 요청에 실패했습니다: ${e}`, actionsPageUrl);
       }
     }
 
-    window.onload = loadData;
+    async function pollWorkflowStatus(repo, token, triggerTime, prevUpdatedAt, fallbackUrl) {
+      const POLL_MS = 10000;
+      const MAX_WAIT_MS = 35 * 60 * 1000;
+
+      const checkOnce = async () => {
+        const elapsed = Date.now() - triggerTime;
+        if (elapsed > MAX_WAIT_MS) {
+          setRefreshButtonBusy(false);
+          showSyncBanner('error', '모니터링 시간 초과(35분). GitHub Actions 로그를 직접 확인해 주세요.', fallbackUrl);
+          return;
+        }
+
+        try {
+          const res = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/seat_monitor.yml/runs?per_page=5&_=${Date.now()}`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Accept': 'application/vnd.github+json'
+            },
+            cache: 'no-store'
+          });
+
+          if (!res.ok) {
+            syncPollTimer = setTimeout(checkOnce, POLL_MS);
+            return;
+          }
+
+          const data = await res.json();
+          const runs = data.workflow_runs || [];
+          const run = runs.find(r => new Date(r.created_at).getTime() >= triggerTime - 60000);
+
+          if (!run) {
+            showSyncBanner('info', `워크플로우 대기열 등록 확인 중... (경과 ${formatElapsed(elapsed)})`, fallbackUrl);
+            syncPollTimer = setTimeout(checkOnce, POLL_MS);
+            return;
+          }
+
+          const runUrl = run.html_url || fallbackUrl;
+
+          if (run.status === 'queued' || run.status === 'waiting' || run.status === 'requested') {
+            showSyncBanner('info', `러너 대기 중... PC에서 run_runner.bat이 켜져 있는지 확인하세요 (경과 ${formatElapsed(elapsed)})`, runUrl);
+            syncPollTimer = setTimeout(checkOnce, POLL_MS);
+          } else if (run.status === 'in_progress') {
+            showSyncBanner('info', `대한항공 마일리지 좌석 데이터 수집 중... (경과 ${formatElapsed(elapsed)})`, runUrl);
+            syncPollTimer = setTimeout(checkOnce, POLL_MS);
+          } else if (run.status === 'completed') {
+            if (run.conclusion === 'success') {
+              showSyncBanner('info', '데이터 수집 완료! GitHub Pages 반영 후 화면을 자동 갱신합니다...', runUrl);
+              pollDatasetRefresh(prevUpdatedAt, runUrl, 0);
+            } else {
+              setRefreshButtonBusy(false);
+              showSyncBanner('error', `워크플로우 실행이 종료되었습니다 (${run.conclusion || 'failed'}). 실행 로그를 확인해 주세요.`, runUrl);
+            }
+          } else {
+            syncPollTimer = setTimeout(checkOnce, POLL_MS);
+          }
+        } catch (e) {
+          syncPollTimer = setTimeout(checkOnce, POLL_MS);
+        }
+      };
+
+      syncPollTimer = setTimeout(checkOnce, 4000);
+    }
+
+    async function pollDatasetRefresh(prevUpdatedAt, runUrl, attempt) {
+      const MAX_ATTEMPTS = 18; // 약 3분 대기 (GitHub Pages 빌드 반영)
+      try {
+        const res = await fetch('./data/latest_seats.json?v=' + Date.now(), { cache: 'no-store' });
+        if (res.ok) {
+          const freshData = await res.json();
+          if (freshData.updated_at && freshData.updated_at !== prevUpdatedAt) {
+            globalDataset = freshData;
+            renderPage();
+            setRefreshButtonBusy(false);
+            showSyncBanner('success', `최신 마일리지 좌석 데이터가 자동 반영되었습니다! (기준: ${freshData.updated_at})`, runUrl);
+            return;
+          }
+        }
+      } catch (_) {}
+
+      if (attempt + 1 < MAX_ATTEMPTS) {
+        showSyncBanner('info', `GitHub Pages 배포 반영 대기 중... (${attempt + 1}/${MAX_ATTEMPTS})`, runUrl);
+        syncPollTimer = setTimeout(() => pollDatasetRefresh(prevUpdatedAt, runUrl, attempt + 1), 10000);
+      } else {
+        await loadData();
+        setRefreshButtonBusy(false);
+        showSyncBanner('success', '워크플로우가 완료되어 최신 데이터를 다시 불러왔습니다.', runUrl);
+      }
+    }
+
+    window.onload = () => {
+      syncModalFields();
+      loadData();
+    };
   </script>
 </body>
 </html>
