@@ -186,10 +186,16 @@
           </label>
         </div>
 
-        <button type="button" onclick="handleQuickRefresh()" id="btn-hero-refresh" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-4 py-2 rounded-xl shadow transition flex items-center justify-center space-x-2 whitespace-nowrap">
-          <i class="fa-solid fa-bolt"></i>
-          <span id="hero-refresh-label">선택한 월·도시 데이터 새로고침</span>
-        </button>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label class="inline-flex items-center space-x-1.5 cursor-pointer text-[11px] text-slate-200 bg-white/10 px-2.5 py-1.5 rounded-lg hover:bg-white/20" title="체크하면 월/도시/방향을 바꿀 때마다 자동으로 GitHub Actions를 실행합니다">
+            <input type="checkbox" id="auto-trigger-on-change" onchange="toggleAutoTrigger(this.checked)" class="rounded">
+            <span>변경 시 자동 실행</span>
+          </label>
+          <button type="button" onclick="applyFilterAndRunAction()" id="btn-hero-refresh" class="bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-bold px-4 py-2 rounded-xl shadow-md transition flex items-center justify-center space-x-2 whitespace-nowrap">
+            <i id="hero-refresh-icon" class="fa-solid fa-filter"></i>
+            <span id="hero-refresh-label">필터 즉시 적용</span>
+          </button>
+        </div>
       </div>
     </section>
 
@@ -543,9 +549,10 @@
           : 'py-1.5 text-xs font-bold rounded-md transition text-slate-200 hover:text-white';
       });
       renderResults();
+      scheduleAutoTriggerIfEnabled();
     }
 
-    function onFilterChange() {
+    function onFilterChange(skipAutoTrigger = false) {
       const ym = document.getElementById('search-month').value;
       const city = document.getElementById('search-city').value;
       if (ym) localStorage.setItem(STORAGE_KEY_LAST_MONTH, ym);
@@ -554,19 +561,46 @@
       updateCityChipStyles();
       updateRefreshLabels();
       renderResults();
+      if (!skipAutoTrigger) scheduleAutoTriggerIfEnabled();
     }
 
     function updateRefreshLabels() {
       const ym = document.getElementById('search-month').value || '';
       const city = document.getElementById('search-city').value || 'NRT';
       const mm = ym.length === 6 ? `${parseInt(ym.substring(4, 6), 10)}월` : '';
-      const cityLabel = city === 'ALL' ? '도쿄(NRT)' : `${getAirportName(city)}(${city})`;
+      const cityLabel = city === 'ALL' ? '도시 선택 필요' : `${getAirportName(city)} ${city}`;
       const heroLbl = document.getElementById('hero-refresh-label');
       if (heroLbl) {
         heroLbl.innerText = city === 'ALL'
-          ? `${mm} 선택 도시 데이터 새로고침`
-          : `${mm} · ${cityLabel} 새로고침`;
+          ? '필터 즉시 적용 (도시 선택 후 실행)'
+          : `필터 즉시 적용 (${mm} · ${cityLabel})`;
       }
+    }
+
+    const STORAGE_KEY_AUTO_TRIGGER = 'kal_auto_trigger_actions';
+    let autoTriggerDebounce = null;
+
+    function toggleAutoTrigger(checked) {
+      localStorage.setItem(STORAGE_KEY_AUTO_TRIGGER, checked ? '1' : '0');
+    }
+
+    function isAutoTriggerEnabled() {
+      return localStorage.getItem(STORAGE_KEY_AUTO_TRIGGER) === '1';
+    }
+
+    function scheduleAutoTriggerIfEnabled() {
+      if (!isAutoTriggerEnabled() || isRefreshingWorkflow) return;
+      const rawCity = document.getElementById('search-city').value;
+      if (!rawCity || rawCity === 'ALL' || !getSavedToken()) return;
+      if (autoTriggerDebounce) clearTimeout(autoTriggerDebounce);
+      autoTriggerDebounce = setTimeout(() => {
+        applyFilterAndRunAction();
+      }, 450);
+    }
+
+    function applyFilterAndRunAction() {
+      onFilterChange(true);
+      handleQuickRefresh();
     }
 
     function filterFlights(flights, month, selectedClasses) {
@@ -854,10 +888,12 @@
       const btn = document.getElementById('btn-quick-refresh');
       const heroBtn = document.getElementById('btn-hero-refresh');
       const icon = document.getElementById('refresh-btn-icon');
+      const heroIcon = document.getElementById('hero-refresh-icon');
       const text = document.getElementById('refresh-btn-text');
       if (btn) btn.disabled = busy;
       if (heroBtn) heroBtn.disabled = busy;
       if (icon) icon.className = busy ? 'fa-solid fa-rotate fa-spin' : 'fa-solid fa-rotate';
+      if (heroIcon) heroIcon.className = busy ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-filter';
       if (text) text.innerText = busy ? label : '선택 조건 새로고침';
     }
 
@@ -908,7 +944,7 @@
       if (isRefreshingWorkflow) return;
       const rawCity = document.getElementById('search-city').value;
       if (rawCity === 'ALL') {
-        alert('데이터 새로고침은 특정 도시를 먼저 선택한 뒤 실행해 주세요. (예: 도쿄 NRT, 오사카 KIX)');
+        showSyncBanner('error', 'GitHub Actions 즉시 실행을 위해 먼저 조회할 도시를 하나 선택해 주세요. (예: 도쿄 NRT, 오사카 KIX)');
         return;
       }
       const token = getSavedToken();
@@ -1052,8 +1088,8 @@
             syncPollTimer = setTimeout(checkOnce, POLL_MS);
           } else if (run.status === 'completed') {
             if (run.conclusion === 'success') {
-              showSyncBanner('info', `[${queryText}] 수집 완료! GitHub Pages 반영 후 자동 갱신합니다...`, runUrl);
-              pollDatasetRefresh(prevUpdatedAt, runUrl, queryText, 0);
+              showSyncBanner('info', `[${queryText}] 수집 완료! 최신 데이터를 즉시 불러와 반영합니다...`, runUrl);
+              pollDatasetRefresh(repo, prevUpdatedAt, runUrl, queryText, 0);
             } else {
               setRefreshButtonBusy(false);
               showSyncBanner('error', `[${queryText}] 워크플로우가 실패했습니다 (${run.conclusion || 'failed'}). 실행 로그를 확인해 주세요.`, runUrl);
@@ -1069,26 +1105,33 @@
       syncPollTimer = setTimeout(checkOnce, 3000);
     }
 
-    async function pollDatasetRefresh(prevUpdatedAt, runUrl, queryText, attempt) {
-      const MAX_ATTEMPTS = 18;
-      try {
-        const res = await fetch('./data/latest_seats.json?v=' + Date.now(), { cache: 'no-store' });
-        if (res.ok) {
-          const freshData = await res.json();
-          if (freshData.updated_at && freshData.updated_at !== prevUpdatedAt) {
-            globalDataset = freshData;
-            document.getElementById('last-updated').innerText = freshData.updated_at;
-            renderResults();
-            setRefreshButtonBusy(false);
-            showSyncBanner('success', `[${queryText}] 최신 좌석 데이터가 자동 반영되었습니다! (${freshData.updated_at})`, runUrl);
-            return;
+    async function pollDatasetRefresh(repo, prevUpdatedAt, runUrl, queryText, attempt) {
+      const MAX_ATTEMPTS = 24; // 5초 x 24 = 약 2분
+      const urls = [
+        './data/latest_seats.json?v=' + Date.now(),
+        `https://raw.githubusercontent.com/${repo}/main/docs/data/latest_seats.json?v=${Date.now()}`
+      ];
+
+      for (const u of urls) {
+        try {
+          const res = await fetch(u, { cache: 'no-store' });
+          if (res.ok) {
+            const freshData = await res.json();
+            if (freshData.updated_at && freshData.updated_at !== prevUpdatedAt) {
+              globalDataset = freshData;
+              document.getElementById('last-updated').innerText = freshData.updated_at;
+              renderResults();
+              setRefreshButtonBusy(false);
+              showSyncBanner('success', `[${queryText}] 최신 좌석 데이터가 자동 반영되었습니다! (${freshData.updated_at})`, runUrl);
+              return;
+            }
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
 
       if (attempt + 1 < MAX_ATTEMPTS) {
-        showSyncBanner('info', `[${queryText}] GitHub Pages 배포 반영 대기 중... (${attempt + 1}/${MAX_ATTEMPTS})`, runUrl);
-        syncPollTimer = setTimeout(() => pollDatasetRefresh(prevUpdatedAt, runUrl, queryText, attempt + 1), 10000);
+        showSyncBanner('info', `[${queryText}] 최신 데이터 반영 확인 중... (${attempt + 1}/${MAX_ATTEMPTS})`, runUrl);
+        syncPollTimer = setTimeout(() => pollDatasetRefresh(repo, prevUpdatedAt, runUrl, queryText, attempt + 1), 5000);
       } else {
         await loadData();
         setRefreshButtonBusy(false);
@@ -1097,6 +1140,8 @@
     }
 
     window.onload = () => {
+      const autoChk = document.getElementById('auto-trigger-on-change');
+      if (autoChk) autoChk.checked = isAutoTriggerEnabled();
       syncModalFields();
       loadData();
     };
