@@ -124,6 +124,8 @@
           <label class="block text-[11px] font-bold text-slate-200 uppercase mb-1">출발 공항 (From)</label>
           <select id="search-dep" onchange="onFilterChange()" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none">
             <option value="ICN" selected>서울/인천 (ICN)</option>
+            <option value="GMP">서울/김포 (GMP)</option>
+            <option value="PUS">부산/김해 (PUS)</option>
           </select>
         </div>
 
@@ -144,15 +146,14 @@
         </div>
       </div>
 
-      <!-- Quick City Chips (12개월 상시 운항 주요 도시 기준) -->
+      <!-- Quick City Chips (내여행찾아줌 활성 노선 기준) -->
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
         <span class="text-[11px] font-bold text-slate-300 mr-1"><i class="fa-solid fa-location-dot text-emerald-400 mr-1"></i>인기 도시:</span>
         <button type="button" onclick="selectCity('LAX')" data-city-chip="LAX" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">LA(LAX)</button>
         <button type="button" onclick="selectCity('JFK')" data-city-chip="JFK" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">뉴욕(JFK)</button>
+        <button type="button" onclick="selectCity('EWR')" data-city-chip="EWR" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">뉴어크(EWR)</button>
         <button type="button" onclick="selectCity('SFO')" data-city-chip="SFO" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">샌프란(SFO)</button>
         <button type="button" onclick="selectCity('SEA')" data-city-chip="SEA" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">시애틀(SEA)</button>
-        <button type="button" onclick="selectCity('ORD')" data-city-chip="ORD" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">시카고(ORD)</button>
-        <button type="button" onclick="selectCity('ATL')" data-city-chip="ATL" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">애틀랜타(ATL)</button>
         <button type="button" onclick="selectCity('HNL')" data-city-chip="HNL" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">하와이(HNL)</button>
         <button type="button" onclick="selectCity('YVR')" data-city-chip="YVR" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">밴쿠버(YVR)</button>
         <button type="button" onclick="selectCity('CDG')" data-city-chip="CDG" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">파리(CDG)</button>
@@ -161,6 +162,7 @@
         <button type="button" onclick="selectCity('PRG')" data-city-chip="PRG" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">프라하(PRG)</button>
         <button type="button" onclick="selectCity('VIE')" data-city-chip="VIE" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">비엔나(VIE)</button>
         <button type="button" onclick="selectCity('SYD')" data-city-chip="SYD" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">시드니(SYD)</button>
+        <button type="button" onclick="selectCity('AKL')" data-city-chip="AKL" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">오클랜드(AKL)</button>
         <button type="button" onclick="selectCity('ALL')" data-city-chip="ALL" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-amber-200 border border-amber-300/40">전체 도시 보기</button>
       </div>
 
@@ -342,16 +344,20 @@
 
   <script>
     const DEFAULT_AIRPORTS = {
-      ICN: '서울/인천',
-      LAX: '로스앤젤레스', JFK: '뉴욕(JFK)', EWR: '뉴욕(EWR)', SFO: '샌프란시스코', HNL: '호놀룰루', SEA: '시애틀', ORD: '시카고(오헤어)', LAS: '라스베이거스', ATL: '애틀랜타', BOS: '보스턴', DFW: '댈러스', IAD: '워싱턴', YVR: '밴쿠버', YYZ: '토론토',
-      CDG: '파리', LHR: '런던', FCO: '로마', FRA: '프랑크푸르트', AMS: '암스테르담', BUD: '부다페스트', IST: '이스탄불', LIS: '리스본', MAD: '마드리드', MXP: '밀라노', PRG: '프라하', VIE: '비엔나',
-      SYD: '시드니', BNE: '브리즈번', MEL: '멜버른', AKL: '오클랜드'
+      ICN: '서울/인천', GMP: '서울/김포', PUS: '부산/김해',
+      NRT: '도쿄/나리타', HND: '도쿄/하네다', KIX: '오사카/간사이', FUK: '후쿠오카', CTS: '삿포로/치토세', OKA: '오키나와',
+      BKK: '방콕/수완나품', DAD: '다낭', SIN: '싱가포르', DPS: '발리', GUM: '괌', TPE: '타이베이', HKG: '홍콩', CEB: '세부', HAN: '하노이', SGN: '호치민',
+      LAX: '로스앤젤레스', JFK: '뉴욕/JFK', EWR: '뉴욕/뉴어크', SFO: '샌프란시스코', HNL: '호놀룰루(하와이)', SEA: '시애틀', ORD: '시카고', LAS: '라스베이거스', ATL: '애틀랜타', BOS: '보스턴', DFW: '댈러스', IAD: '워싱턴', YVR: '밴쿠버', YYZ: '토론토',
+      CDG: '파리/샤를드골', LHR: '런던/히드로', FCO: '로마', FRA: '프랑크푸르트', BCN: '바르셀로나', ZRH: '취리히', AMS: '암스테르담', BUD: '부다페스트', IST: '이스탄불', LIS: '리스본', MAD: '마드리드', MXP: '밀라노', PRG: '프라하', VIE: '빈',
+      SYD: '시드니', AKL: '오클랜드', BNE: '브리즈번', MEL: '멜버른'
     };
 
     const DEFAULT_REGIONS = {
-      AMERICA: { name: '🇺🇸 북미/하와이/캐나다', airports: ['LAX', 'JFK', 'EWR', 'SFO', 'HNL', 'SEA', 'ORD', 'LAS', 'ATL', 'BOS', 'DFW', 'IAD', 'YVR', 'YYZ'] },
-      EUROPE: { name: '🇪🇺 유럽/이스탄불', airports: ['CDG', 'LHR', 'FCO', 'FRA', 'AMS', 'BUD', 'IST', 'LIS', 'MAD', 'MXP', 'PRG', 'VIE'] },
-      OCEANIA: { name: '🌊 대양주(호주/뉴질랜드)', airports: ['SYD', 'BNE', 'MEL', 'AKL'] }
+      AMERICA: { name: '🇺🇸 미주/하와이/캐나다', airports: ['LAX', 'JFK', 'EWR', 'SFO', 'HNL', 'SEA', 'ORD', 'LAS', 'ATL', 'BOS', 'DFW', 'IAD', 'YVR', 'YYZ'] },
+      EUROPE: { name: '🇪🇺 유럽', airports: ['CDG', 'LHR', 'FCO', 'FRA', 'BCN', 'ZRH', 'AMS', 'BUD', 'IST', 'LIS', 'MAD', 'MXP', 'PRG', 'VIE'] },
+      OCEANIA: { name: '🌊 대양주', airports: ['SYD', 'AKL', 'BNE', 'MEL'] },
+      JAPAN: { name: '🇯🇵 일본', airports: ['NRT', 'HND', 'KIX', 'FUK', 'CTS', 'OKA'] },
+      SOUTHEAST_ASIA: { name: '🌴 동남아/대만/홍콩/괌', airports: ['BKK', 'DAD', 'SIN', 'DPS', 'GUM', 'TPE', 'HKG', 'CEB', 'HAN', 'SGN'] }
     };
 
     const CLASS_META = {
@@ -451,63 +457,24 @@
       renderMonthChips();
     }
 
-    function getAvailableMonthsForCity(city, dep, selectedClasses) {
-      const available = new Set();
-      if (!globalDataset?.routes_data) return available;
-      const routes = globalDataset.routes_data;
-      if (city === 'ALL') {
-        Object.values(routes).forEach(r => {
-          (r.flights || []).forEach(f => {
-            const fDate = f.d || f.date || '';
-            const fClass = f.c || f.booking_class || '';
-            if (fDate.length >= 6 && (selectedClasses.length === 0 || selectedClasses.includes(fClass))) {
-              available.add(fDate.substring(0, 6));
-            }
-          });
-        });
-        return available;
-      }
-      const targets = [];
-      if (currentDirection === 'BOTH' || currentDirection === 'OUTBOUND') targets.push(routes[`${dep}_${city}`]);
-      if (currentDirection === 'BOTH' || currentDirection === 'INBOUND') targets.push(routes[`${city}_${dep}`]);
-      targets.forEach(r => {
-        (r?.flights || []).forEach(f => {
-          const fDate = f.d || f.date || '';
-          const fClass = f.c || f.booking_class || '';
-          if (fDate.length >= 6 && (selectedClasses.length === 0 || selectedClasses.includes(fClass))) {
-            available.add(fDate.substring(0, 6));
-          }
-        });
-      });
-      return available;
-    }
-
     function renderMonthChips() {
       const container = document.getElementById('month-chips');
       const selectedYm = document.getElementById('search-month').value;
-      const city = document.getElementById('search-city')?.value || 'LAX';
-      const dep = document.getElementById('search-dep')?.value || 'ICN';
-      const availMonths = getAvailableMonthsForCity(city, dep, getSelectedClasses());
       container.innerHTML = '';
 
-      // 향후 12개월을 월(MM) 버튼으로 표시 (선택 도시에 좌석 없는 달은 흐리게 표시)
+      // 향후 12개월을 월(MM) 버튼으로 표시
       validMonthsList.slice(0, 12).forEach(ym => {
         const mm = ym.substring(4, 6);
         const yy = ym.substring(2, 4);
         const active = ym === selectedYm;
-        const hasSeats = !globalDataset || availMonths.has(ym);
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.onclick = () => selectMonth(ym);
-        if (active) {
-          btn.className = 'px-3 py-1.5 rounded-lg text-xs font-black bg-white text-kal-navy shadow-md transition';
-        } else if (hasSeats) {
-          btn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 text-white transition';
-        } else {
-          btn.className = 'px-3 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/15 text-slate-400 opacity-50 transition';
-        }
+        btn.className = active
+          ? 'px-3 py-1.5 rounded-lg text-xs font-black bg-white text-kal-navy shadow-md transition'
+          : 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/20 text-slate-100 transition';
         btn.innerText = `${mm}월`;
-        btn.title = `${ym.substring(0, 4)}년 ${mm}월 (${yy}.${mm})${hasSeats ? '' : ' · 해당 월 좌석 없음'}`;
+        btn.title = `${ym.substring(0, 4)}년 ${mm}월 (${yy}.${mm})`;
         container.appendChild(btn);
       });
 
@@ -524,26 +491,13 @@
 
       select.add(new Option('🌐 전체 도시 (저장된 데이터 한눈에)', 'ALL'));
 
-      // 실제 routes_data에 존재하는 도시만 드롭다운에 포함
-      const activeCities = new Set();
-      if (globalDataset?.routes_data && Object.keys(globalDataset.routes_data).length > 0) {
-        Object.keys(globalDataset.routes_data).forEach(rk => {
-          const [d, a] = rk.split('_');
-          if (d === 'ICN' || d === 'GMP' || d === 'PUS') activeCities.add(a);
-          else activeCities.add(d);
-        });
-      }
-
       const regions = getRegions();
       const added = new Set();
       Object.values(regions).forEach(region => {
-        const validAirports = (region.airports || []).filter(code =>
-          !added.has(code) && (activeCities.size === 0 || activeCities.has(code))
-        );
-        if (validAirports.length === 0) return;
         const grp = document.createElement('optgroup');
         grp.label = region.name;
-        validAirports.forEach(code => {
+        (region.airports || []).forEach(code => {
+          if (added.has(code)) return;
           added.add(code);
           grp.appendChild(new Option(`${getAirportName(code)} (${code})`, code));
         });
@@ -559,7 +513,6 @@
         select.value = 'LAX';
       }
       updateCityChipStyles();
-      renderMonthChips();
     }
 
     function updateCityChipStyles() {
@@ -599,7 +552,6 @@
           : 'py-1.5 text-xs font-bold rounded-md transition text-slate-200 hover:text-white';
       });
       renderResults();
-      renderMonthChips();
       scheduleAutoTriggerIfEnabled();
     }
 

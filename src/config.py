@@ -15,10 +15,13 @@ SEAT_CLASS_NAMES = {
     "U": "프레스티지석 좌석승급",
 }
 
-# 기본 공항 코드 및 이름 사전 (zoommytrip.kr/data/index.json 실제 제공 30개 도시 + ICN)
+# 기본 공항 코드 및 이름 사전 (내여행찾아줌 공개 노선 기준 정렬)
 MAJOR_AIRPORTS = {
     # 한국 출발 기준 공항
     "ICN": "서울/인천",
+    "GMP": "서울/김포",
+    "PUS": "부산/김해",
+    "CJU": "제주",
     # 북미 / 하와이 / 캐나다 (14)
     "LAX": "로스앤젤레스",
     "JFK": "뉴욕(JFK)",
@@ -34,7 +37,7 @@ MAJOR_AIRPORTS = {
     "IAD": "워싱턴",
     "YVR": "밴쿠버",
     "YYZ": "토론토",
-    # 유럽 / 이스탄불 (12)
+    # 유럽 / 이스탄불 (14)
     "CDG": "파리",
     "LHR": "런던",
     "FCO": "로마",
@@ -47,14 +50,33 @@ MAJOR_AIRPORTS = {
     "MXP": "밀라노",
     "PRG": "프라하",
     "VIE": "비엔나",
+    "BCN": "바르셀로나",
+    "ZRH": "취리히",
     # 대양주 (4)
     "SYD": "시드니",
     "BNE": "브리즈번",
     "MEL": "멜버른",
     "AKL": "오클랜드",
+    # 일본 / 아시아 (추후 확장)
+    "NRT": "도쿄(나리타)",
+    "HND": "도쿄(하네다)",
+    "KIX": "오사카",
+    "FUK": "후쿠오카",
+    "CTS": "삿포로",
+    "OKA": "오키나와",
+    "BKK": "방콕",
+    "DAD": "다낭",
+    "SIN": "싱가포르",
+    "DPS": "발리",
+    "GUM": "괌",
+    "TPE": "타이베이",
+    "HKG": "홍콩",
+    "CEB": "세부",
+    "HAN": "하노이",
+    "SGN": "호치민",
 }
 
-# 지역별 목적지 분류 (zoommytrip.kr/data/index.json 실제 존재 노선만 포함)
+# 지역별 목적지 분류 (내여행찾아줌 대륙 기준)
 DESTINATIONS_BY_REGION = {
     "AMERICA": {
         "name": "🇺🇸 북미/하와이/캐나다",
@@ -62,11 +84,19 @@ DESTINATIONS_BY_REGION = {
     },
     "EUROPE": {
         "name": "🇪🇺 유럽/이스탄불",
-        "airports": ["CDG", "LHR", "FCO", "FRA", "AMS", "BUD", "IST", "LIS", "MAD", "MXP", "PRG", "VIE"],
+        "airports": ["CDG", "LHR", "FCO", "FRA", "AMS", "BUD", "IST", "LIS", "MAD", "MXP", "PRG", "VIE", "BCN", "ZRH"],
     },
     "OCEANIA": {
         "name": "🌊 대양주(호주/뉴질랜드)",
         "airports": ["SYD", "BNE", "MEL", "AKL"],
+    },
+    "JAPAN": {
+        "name": "🇯🇵 일본",
+        "airports": ["NRT", "HND", "KIX", "FUK", "CTS", "OKA"],
+    },
+    "SOUTHEAST_ASIA": {
+        "name": "🌴 아시아/괌",
+        "airports": ["BKK", "DAD", "SIN", "DPS", "GUM", "TPE", "HKG", "CEB", "HAN", "SGN"],
     },
 }
 
