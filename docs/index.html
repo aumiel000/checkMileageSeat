@@ -624,11 +624,43 @@
         });
     }
 
-    function renderFlightRows(tbodyId, flights, dep, arr, month) {
+    const CLASS_DISPLAY_ORDER = ['X', 'W', 'G', 'O', 'Z', 'A'];
+
+    function groupFlights(flights) {
+      const map = new Map();
+      (flights || []).forEach(f => {
+        const fDate = f.d || f.date || '';
+        const fNum = f.fn || f.flight_number || '-';
+        const fTime = f.t || f.departure_time || '-';
+        const fClass = f.c || f.booking_class || '';
+        const key = `${fDate}|${fNum}|${fTime}`;
+        if (!map.has(key)) {
+          map.set(key, { date: fDate, flight_number: fNum, departure_time: fTime, classes: new Set() });
+        }
+        if (fClass) map.get(key).classes.add(fClass);
+      });
+
+      return Array.from(map.values())
+        .map(g => {
+          const sortedClasses = Array.from(g.classes).sort((a, b) => {
+            const ia = CLASS_DISPLAY_ORDER.indexOf(a);
+            const ib = CLASS_DISPLAY_ORDER.indexOf(b);
+            return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b);
+          });
+          return { ...g, classes: sortedClasses };
+        })
+        .sort((a, b) => {
+          const ka = `${a.date}|${a.departure_time}|${a.flight_number}`;
+          const kb = `${b.date}|${b.departure_time}|${b.flight_number}`;
+          return ka.localeCompare(kb);
+        });
+    }
+
+    function renderFlightRows(tbodyId, groupedFlights, dep, arr, month) {
       const tbody = document.getElementById(tbodyId);
       tbody.innerHTML = '';
 
-      if (!flights || flights.length === 0) {
+      if (!groupedFlights || groupedFlights.length === 0) {
         const mStr = `${month.substring(0, 4)}년 ${month.substring(4, 6)}월`;
         const sampleDate = `${month}01`;
         const directUrl = getKoreanAirBookingUrl(dep, arr, sampleDate, 'O');
@@ -647,23 +679,25 @@
         return;
       }
 
-      flights.forEach(f => {
-        const fDate = f.d || f.date;
-        const fNum = f.fn || f.flight_number || '-';
-        const fTime = f.t || f.departure_time || '-';
-        const fClass = f.c || f.booking_class || '';
-        const meta = CLASS_META[fClass] || { label: fClass, badge: 'bg-slate-100 text-slate-700' };
-        const bookUrl = getKoreanAirBookingUrl(dep, arr, fDate, fClass);
+      groupedFlights.forEach(g => {
+        const primaryClass = g.classes.includes('O') ? 'O' : (g.classes.includes('A') ? 'A' : (g.classes[0] || 'X'));
+        const bookUrl = getKoreanAirBookingUrl(dep, arr, g.date, primaryClass);
+
+        const classBadgesHtml = g.classes.map(c => {
+          const meta = CLASS_META[c] || { label: c, badge: 'bg-slate-100 text-slate-700' };
+          const cUrl = getKoreanAirBookingUrl(dep, arr, g.date, c);
+          return `<a href="${cUrl}" target="_blank" class="inline-block text-[11px] px-2 py-0.5 rounded-full hover:opacity-80 transition ${meta.badge}" title="${meta.label} (${c}) 예매 바로가기">${meta.label} (${c})</a>`;
+        }).join('<span class="text-slate-300 font-bold mx-1">/</span>');
 
         tbody.innerHTML += `
           <tr class="hover:bg-blue-50/40 transition">
-            <td class="py-2.5 px-3 font-semibold text-slate-800 whitespace-nowrap">${formatDateWithDay(fDate)}</td>
-            <td class="py-2.5 px-3 font-bold text-kal-navy whitespace-nowrap">${fNum}</td>
-            <td class="py-2.5 px-3 text-slate-600 font-mono text-xs">${fTime}</td>
+            <td class="py-2.5 px-3 font-semibold text-slate-800 whitespace-nowrap">${formatDateWithDay(g.date)}</td>
+            <td class="py-2.5 px-3 font-bold text-kal-navy whitespace-nowrap">${g.flight_number}</td>
+            <td class="py-2.5 px-3 text-slate-600 font-mono text-xs whitespace-nowrap">${g.departure_time}</td>
             <td class="py-2.5 px-3">
-              <span class="inline-block text-[11px] px-2 py-0.5 rounded-full ${meta.badge}">${meta.label} (${fClass})</span>
+              <div class="flex flex-wrap items-center gap-y-1">${classBadgesHtml}</div>
             </td>
-            <td class="py-2.5 px-3 text-right">
+            <td class="py-2.5 px-3 text-right whitespace-nowrap">
               <a href="${bookUrl}" target="_blank" class="text-xs bg-kal-blue hover:bg-blue-600 text-white font-bold px-2.5 py-1 rounded-md shadow-xs">예매</a>
             </td>
           </tr>
@@ -718,6 +752,8 @@
 
       const outFlights = showOut ? filterFlights(outRoute?.flights, month, selectedClasses) : [];
       const inFlights = showIn ? filterFlights(inRoute?.flights, month, selectedClasses) : [];
+      const groupedOut = groupFlights(outFlights);
+      const groupedIn = groupFlights(inFlights);
 
       const depName = getAirportName(dep);
       const cityName = getAirportName(city);
@@ -727,18 +763,18 @@
 
       document.getElementById('outbound-title').innerText = `${depName}(${dep}) ➔ ${cityName}(${city})`;
       document.getElementById('inbound-title').innerText = `${cityName}(${city}) ➔ ${depName}(${dep})`;
-      document.getElementById('outbound-count').innerText = `${outFlights.length}건`;
-      document.getElementById('inbound-count').innerText = `${inFlights.length}건`;
+      document.getElementById('outbound-count').innerText = `${groupedOut.length}편`;
+      document.getElementById('inbound-count').innerText = `${groupedIn.length}편`;
 
-      const outDays = new Set(outFlights.map(f => f.d || f.date)).size;
-      const inDays = new Set(inFlights.map(f => f.d || f.date)).size;
+      const outDays = new Set(groupedOut.map(g => g.date)).size;
+      const inDays = new Set(groupedIn.map(g => g.date)).size;
       badgesBox.innerHTML = `
-        ${showOut ? `<span class="text-xs font-bold bg-blue-100 text-kal-blue px-3 py-1 rounded-full">출국 ${outFlights.length}건 (${outDays}일)</span>` : ''}
-        ${showIn ? `<span class="text-xs font-bold bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full">귀국 ${inFlights.length}건 (${inDays}일)</span>` : ''}
+        ${showOut ? `<span class="text-xs font-bold bg-blue-100 text-kal-blue px-3 py-1 rounded-full">출국 ${groupedOut.length}편 (${outDays}일)</span>` : ''}
+        ${showIn ? `<span class="text-xs font-bold bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full">귀국 ${groupedIn.length}편 (${inDays}일)</span>` : ''}
       `;
 
-      if (showOut) renderFlightRows('outbound-tbody', outFlights, dep, city, month);
-      if (showIn) renderFlightRows('inbound-tbody', inFlights, city, dep, month);
+      if (showOut) renderFlightRows('outbound-tbody', groupedOut, dep, city, month);
+      if (showIn) renderFlightRows('inbound-tbody', groupedIn, city, dep, month);
     }
 
     function renderAllCitiesGrid(month, dep, selectedClasses, mStr) {
