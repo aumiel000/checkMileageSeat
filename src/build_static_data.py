@@ -20,7 +20,6 @@ if sys.platform == "win32":
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from config import MAJOR_AIRPORTS, DESTINATIONS_BY_REGION
-from kal_seat_finder import KALAwardFinder
 from zoommytrip_fetcher import ZoomMyTripFetcher
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -303,7 +302,10 @@ async def build_targeted_dataset(
     use_kal = clean_source in ("both", "koreanair")
 
     zoom_fetcher = ZoomMyTripFetcher() if use_zoom else None
-    kal_finder = KALAwardFinder() if use_kal else None
+    kal_finder = None
+    if use_kal:
+        from kal_seat_finder import KALAwardFinder
+        kal_finder = KALAwardFinder()
 
     scanned_routes: Dict[str, Dict[str, Any]] = {}
     scanned_summaries: List[Dict[str, Any]] = []
@@ -463,6 +465,121 @@ async def build_targeted_dataset(
             await kal_finder.close()
 
 
+def build_full_zoommytrip_dataset():
+    """
+    내여행찾아줌(zoommytrip.kr) 공개 JSON에 있는 모든 대륙·월 데이터를 일괄 동기화하여
+    docs/data/latest_seats.json 을 최신 상태로 갱신합니다. (매일 1회 자동 동기화용)
+    """
+    os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
+
+    now = datetime.datetime.now(KST)
+    today = now.date()
+    max_date = today + datetime.timedelta(days=361)
+    today_str = today.strftime("%Y%m%d")
+    max_date_str = max_date.strftime("%Y%m%d")
+    now_time_str = now.strftime("%H:%M")
+
+    fetcher = ZoomMyTripFetcher()
+    all_raw, source_records, index_updated_at = fetcher.fetch_all_available()
+
+    if not all_raw:
+        logger.error("오류: zoommytrip.kr에서 수집된 좌석 데이터가 0건입니다. 기존 파일을 보존하고 종료합니다.")
+        sys.exit(1)
+
+    korean_codes = {"ICN", "GMP", "PUS", "CJU"}
+    by_route: Dict[str, List[Dict[str, Any]]] = {}
+
+    for s in all_raw:
+        f_date = s.get("date", "")
+        f_time = s.get("departure_time", "")
+        if f_date < today_str or f_date > max_date_str:
+            continue
+        if f_date == today_str and f_time and f_time <= now_time_str:
+            continue
+        rk = f"{s['departure']}_{s['arrival']}"
+        by_route.setdefault(rk, []).append(s)
+
+    routes_data: Dict[str, Dict[str, Any]] = {}
+    destinations_summary: List[Dict[str, Any]] = []
+    active_months = set()
+    fetched_records: Dict[str, str] = {}
+    updated_at = datetime.datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S (KST)")
+
+    for rk, flights in sorted(by_route.items()):
+        dep, arr = rk.split("_", 1)
+        d_dir = "OUTBOUND" if dep in korean_codes else "INBOUND"
+        dep_name = MAJOR_AIRPORTS.get(dep, dep)
+        arr_name = MAJOR_AIRPORTS.get(arr, arr)
+        deduped = deduplicate_flights(flights)
+        if not deduped:
+            continue
+
+        routes_data[rk] = {
+            "direction": d_dir,
+            "departure": dep,
+            "departure_name": dep_name,
+            "arrival": arr,
+            "arrival_name": arr_name,
+            "flights": deduped,
+        }
+
+        by_month: Dict[str, List[Dict[str, Any]]] = {}
+        for f in deduped:
+            ym = f["date"][:6]
+            active_months.add(ym)
+            by_month.setdefault(ym, []).append(f)
+
+        for ym, m_flights in sorted(by_month.items()):
+            rec_key = f"{rk}_{ym}"
+            fetched_records[rec_key] = source_records.get(rec_key, {}).get("zoommytrip_collected_at") or index_updated_at or updated_at
+            destinations_summary.append(
+                {
+                    "direction": d_dir,
+                    "departure": dep,
+                    "departure_name": dep_name,
+                    "destination": arr,
+                    "destination_name": arr_name,
+                    "month": ym,
+                    "total_seats": len(m_flights),
+                    "classes": sorted(list(set(f["booking_class"] for f in m_flights))),
+                    "dates": sorted(list(set(f["date"] for f in m_flights))),
+                    "sources": ["zoommytrip"],
+                }
+            )
+
+    total_seats = sum(len(r["flights"]) for r in routes_data.values())
+    dataset = {
+        "updated_at": index_updated_at or updated_at,
+        "synced_at": updated_at,
+        "departure": "ICN",
+        "departure_name": MAJOR_AIRPORTS.get("ICN", "ICN"),
+        "last_query": {
+            "month": today.strftime("%Y%m"),
+            "cities": ["LAX"],
+            "departure": "ICN",
+            "direction": "BOTH",
+            "mode": "daily_zoommytrip_sync",
+        },
+        "fetched_records": fetched_records,
+        "source_records": source_records,
+        "booking_window_days": 361,
+        "start_date": today_str,
+        "end_date": max_date_str,
+        "months": sorted(list(active_months)),
+        "airports": MAJOR_AIRPORTS,
+        "regions": DESTINATIONS_BY_REGION,
+        "destinations_summary": destinations_summary,
+        "routes_data": routes_data,
+    }
+
+    with open(OUTPUT_PATH, "w", encoding="utf-8") as f:
+        json.dump(dataset, f, ensure_ascii=False, separators=(",", ":"))
+
+    logger.info(
+        f"일일 전체 동기화 완료! 총 {len(routes_data)}개 노선 / {total_seats}건({len(active_months)}개월) 저장: {OUTPUT_PATH}"
+    )
+
+
 def parse_args():
     parser = argparse.ArgumentParser(
         description="선택한 월(MM/YYYYMM)과 도시(공항코드)만 조회해 정적 데이터셋을 갱신합니다."
@@ -499,11 +616,20 @@ def parse_args():
         action="store_true",
         help="기존 데이터와 병합하지 않고 이번에 조회한 조건만 단독 저장",
     )
+    parser.add_argument(
+        "--sync-zoommytrip-all",
+        action="store_true",
+        help="내여행찾아줌 공개 JSON의 전체 대륙·월 데이터를 한 번에 동기화 (일일 자동 갱신용)",
+    )
     return parser.parse_args()
 
 
 if __name__ == "__main__":
     args = parse_args()
+    if args.sync_zoommytrip_all:
+        build_full_zoommytrip_dataset()
+        sys.exit(0)
+
     today_kst = datetime.datetime.now(KST).date()
     dep_code = (args.departure or "ICN").strip().upper()
     month_ym = normalize_month(args.month, today_kst)

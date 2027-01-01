@@ -230,3 +230,111 @@ class ZoomMyTripFetcher:
             break
 
         return results, meta
+
+    def fetch_all_available(self) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]], str]:
+        """
+        zoommytrip.kr/data/index.json 에 공개된 모든 KE 편도(oneway) 대륙/월 데이터를 일괄 조회합니다.
+        :return: (전체 좌석 리스트, 노선별 메타 dict, 인덱스 updated_at KST 문자열)
+        """
+        idx = self.get_index()
+        route_collected_map = idx.get("route_collected", {})
+        index_updated_at = _format_iso_kst(idx.get("updated_at"))
+
+        all_results: List[Dict[str, Any]] = []
+        route_meta_map: Dict[str, Dict[str, Any]] = {}
+
+        for f in idx.get("files", []):
+            if f.get("airline") != "KE" or f.get("type") != "oneway":
+                continue
+            if f.get("rows", 0) == 0:
+                continue
+
+            continent = f.get("continent", "")
+            cont_url = f.get("url")
+            if not cont_url:
+                continue
+
+            try:
+                cont_meta = self._get_json(cont_url)
+            except Exception as e:
+                logger.warning(f"zoommytrip 대륙 메타 조회 실패 ({continent}): {e}")
+                continue
+
+            part_datas: List[Dict[str, Any]] = []
+            parts = cont_meta.get("parts")
+            if isinstance(parts, list) and parts:
+                for p in parts:
+                    p_url = p.get("url")
+                    if not p_url:
+                        continue
+                    try:
+                        part_datas.append(self._get_json(p_url))
+                    except Exception as e:
+                        logger.warning(f"zoommytrip 월별 파일 조회 실패 ({p_url}): {e}")
+            elif isinstance(cont_meta.get("rows"), list):
+                part_datas.append(cont_meta)
+
+            for part_data in part_datas:
+                columns = part_data.get("columns", [])
+                rows = part_data.get("rows", [])
+                if not columns or not isinstance(rows, list):
+                    continue
+
+                col_idx = {name: i for i, name in enumerate(columns)}
+                i_date = col_idx.get("date")
+                i_route = col_idx.get("route")
+                i_time = col_idx.get("dep_time")
+                i_first = col_idx.get("first")
+                i_biz = col_idx.get("business")
+                i_upg = col_idx.get("upgrade")
+                i_fn = col_idx.get("flight_no")
+                i_new = col_idx.get("is_new")
+
+                if i_date is None or i_route is None:
+                    continue
+
+                part_collected = _format_iso_kst(part_data.get("collected_at") or part_data.get("updated_at"))
+                part_html = part_data.get("html_page") or "https://zoommytrip.kr/"
+
+                for row in rows:
+                    route_str = str(row[i_route] or "")
+                    if "-" not in route_str:
+                        continue
+                    dep_code, arr_code = route_str.split("-", 1)
+                    dep_code = dep_code.strip().upper()
+                    arr_code = arr_code.strip().upper()
+                    raw_date = str(row[i_date]).replace("-", "")
+                    if len(raw_date) != 8:
+                        continue
+
+                    dep_time = str(row[i_time]) if i_time is not None and row[i_time] else ""
+                    flight_no = str(row[i_fn]).strip() if i_fn is not None and row[i_fn] else "-"
+                    is_new = bool(row[i_new]) if i_new is not None else False
+
+                    rec_key = f"{dep_code}_{arr_code}_{raw_date[:6]}"
+                    if rec_key not in route_meta_map:
+                        r_ts = _format_iso_kst(route_collected_map.get(route_str)) or part_collected or index_updated_at
+                        route_meta_map[rec_key] = {
+                            "sources": ["zoommytrip"],
+                            "zoommytrip_collected_at": r_ts,
+                            "zoommytrip_url": part_html,
+                            "koreanair_status": "미실행",
+                        }
+
+                    for cls_code, c_idx in (("O", i_biz), ("A", i_first), ("Z", i_upg)):
+                        if c_idx is not None and _is_seat_available(row[c_idx]):
+                            all_results.append(
+                                {
+                                    "date": raw_date,
+                                    "departure": dep_code,
+                                    "arrival": arr_code,
+                                    "flight_number": flight_no or "-",
+                                    "departure_time": dep_time,
+                                    "booking_class": cls_code,
+                                    "available": True,
+                                    "source": "zoommytrip",
+                                    "is_new": is_new,
+                                }
+                            )
+
+        return all_results, route_meta_map, index_updated_at

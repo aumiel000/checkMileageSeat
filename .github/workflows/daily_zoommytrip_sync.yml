@@ -1,0 +1,47 @@
+name: Daily Award Seat Sync (07:30 KST)
+
+on:
+  schedule:
+    # 내여행찾아줌 일일 파일 갱신(07:10 KST) 직후 매일 오전 07:30 KST (= 전날 22:30 UTC) 자동 실행
+    - cron: '30 22 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: kal-daily-sync
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  daily-sync:
+    # 브라우저 없이 공개 JSON만 가져오므로 PC를 꺼두어도 GitHub 클라우드에서 매일 자동 실행됨
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install lightweight dependencies
+        run: pip install requests
+
+      - name: Sync daily award seats from zoommytrip.kr public JSON
+        run: python src/build_static_data.py --sync-zoommytrip-all
+
+      - name: Commit & push updated dataset to GitHub Pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/data/latest_seats.json
+          if ! git diff --cached --quiet docs/data/latest_seats.json; then
+            git commit -m "chore: daily award seat sync [skip ci]"
+            git push origin main
+          else
+            echo "No changes in latest_seats.json to commit."
+          fi
