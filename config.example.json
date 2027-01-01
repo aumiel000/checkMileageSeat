@@ -1,0 +1,23 @@
+{
+  "monitoring": {
+    "check_interval_minutes": 60
+  },
+  "routes": [
+    {
+      "departure": "ICN",
+      "departure_name": "서울/인천",
+      "arrival": "NRT",
+      "arrival_name": "도쿄/나리타",
+      "months": ["202610", "202611"],
+      "seat_classes": ["X", "O", "A", "Z"]
+    },
+    {
+      "departure": "ICN",
+      "departure_name": "서울/인천",
+      "arrival": "CDG",
+      "arrival_name": "파리/샤를드골",
+      "months": ["202611"],
+      "seat_classes": ["X", "O", "A"]
+    }
+  ]
+}
