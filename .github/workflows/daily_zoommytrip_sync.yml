@@ -17,7 +17,7 @@ jobs:
   daily-sync:
     # 브라우저 없이 공개 JSON만 가져오므로 PC를 꺼두어도 GitHub 클라우드에서 매일 자동 실행됨
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: Check out repository
@@ -31,8 +31,8 @@ jobs:
       - name: Install lightweight dependencies
         run: pip install requests
 
-      - name: Sync daily award seats from zoommytrip.kr public JSON
-        run: python src/build_static_data.py --sync-zoommytrip-all
+      - name: Sync daily award seats (zoommytrip + roamile Japan/PUS/SEA gaps)
+        run: python src/build_static_data.py --sync-zoommytrip-all --roamile-pages 2 --roamile-delay 11.0
 
       - name: Commit & push updated dataset to GitHub Pages
         run: |

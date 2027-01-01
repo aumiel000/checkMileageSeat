@@ -500,10 +500,16 @@ async def build_targeted_dataset(
             await kal_finder.close()
 
 
-def build_full_zoommytrip_dataset():
+def build_full_zoommytrip_dataset(
+    include_roamile_gaps: bool = True,
+    roamile_pages: int = 2,
+    roamile_delay_sec: float = 11.0,
+):
     """
-    내여행찾아줌(zoommytrip.kr) 공개 JSON에 있는 모든 대륙·월 데이터를 일괄 동기화하여
-    docs/data/latest_seats.json 을 최신 상태로 갱신합니다. (매일 1회 자동 동기화용)
+    매일 1회(07:30 KST) 자동 동기화용 통합 빌더:
+    1) 내여행찾아줌(zoommytrip.kr) 공개 JSON의 전체 대륙·월 데이터 + 공제표 동기화
+    2) include_roamile_gaps=True 시 내여행찾아줌에 없는 도쿄(서울/김해) 및 동남아 전체 노선을
+       로마일(roamile.com)에서 정중하게 함께 동기화하여 병합합니다.
     """
     os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
 
@@ -521,6 +527,26 @@ def build_full_zoommytrip_dataset():
     if not all_raw:
         logger.error("오류: zoommytrip.kr에서 수집된 좌석 데이터가 0건입니다. 기존 파일을 보존하고 종료합니다.")
         sys.exit(1)
+
+    zoom_route_keys = {f"{s['departure']}_{s['arrival']}" for s in all_raw}
+
+    # 내여행찾아줌에 없는 도쿄(서울/김해 출발) & 동남아 전체 보완 동기화
+    if include_roamile_gaps:
+        try:
+            r_fetcher = RoamileFetcher(page_delay_sec=roamile_delay_sec, max_pages=roamile_pages)
+            r_items, r_meta_map = r_fetcher.fetch_gap_routes(pages_per_query=roamile_pages)
+            added_roamile = 0
+            for item in r_items:
+                rk = f"{item['departure']}_{item['arrival']}"
+                if rk not in zoom_route_keys:
+                    all_raw.append(item)
+                    added_roamile += 1
+            for rec_k, rec_v in r_meta_map.items():
+                if rec_k not in source_records:
+                    source_records[rec_k] = rec_v
+            logger.info(f"로마일 누락 노선 보완 동기화: {added_roamile}건 추가 병합 완료")
+        except Exception as e:
+            logger.warning(f"로마일 보완 동기화 중 오류 발생(내여행찾아줌 데이터는 정상 유지): {e}")
 
     korean_codes = {"ICN", "GMP", "PUS", "CJU"}
     by_route: Dict[str, List[Dict[str, Any]]] = {}
@@ -567,6 +593,7 @@ def build_full_zoommytrip_dataset():
 
         for ym, m_flights in sorted(by_month.items()):
             rec_key = f"{rk}_{ym}"
+            rec_sources = source_records.get(rec_key, {}).get("sources") or ["zoommytrip"]
             fetched_records[rec_key] = source_records.get(rec_key, {}).get("zoommytrip_collected_at") or index_updated_at or updated_at
             destinations_summary.append(
                 {
@@ -579,7 +606,7 @@ def build_full_zoommytrip_dataset():
                     "total_seats": len(m_flights),
                     "classes": sorted(list(set(f["booking_class"] for f in m_flights))),
                     "dates": sorted(list(set(f["date"] for f in m_flights))),
-                    "sources": ["zoommytrip"],
+                    "sources": rec_sources,
                 }
             )
 
@@ -656,7 +683,24 @@ def parse_args():
     parser.add_argument(
         "--sync-zoommytrip-all",
         action="store_true",
-        help="내여행찾아줌 공개 JSON의 전체 대륙·월 데이터를 한 번에 동기화 (일일 자동 갱신용)",
+        help="내여행찾아줌(북미/유럽/대양주) + 로마일 누락 노선(도쿄/김해/동남아) 일괄 동기화 (일일 07:30 자동 갱신용)",
+    )
+    parser.add_argument(
+        "--skip-roamile-gaps",
+        action="store_true",
+        help="--sync-zoommytrip-all 실행 시 로마일 보완 동기화를 생략",
+    )
+    parser.add_argument(
+        "--roamile-pages",
+        type=int,
+        default=2,
+        help="로마일 일일 보완 동기화 시 방향/지역별 최대 페이지 수 (기본값: 2)",
+    )
+    parser.add_argument(
+        "--roamile-delay",
+        type=float,
+        default=11.0,
+        help="로마일 일일 보완 동기화 요청 간격(초, 기본값: 11.0)",
     )
     return parser.parse_args()
 
@@ -664,7 +708,11 @@ def parse_args():
 if __name__ == "__main__":
     args = parse_args()
     if args.sync_zoommytrip_all:
-        build_full_zoommytrip_dataset()
+        build_full_zoommytrip_dataset(
+            include_roamile_gaps=not args.skip_roamile_gaps,
+            roamile_pages=max(1, args.roamile_pages),
+            roamile_delay_sec=max(1.0, args.roamile_delay),
+        )
         sys.exit(0)
 
     today_kst = datetime.datetime.now(KST).date()

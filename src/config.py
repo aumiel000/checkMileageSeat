@@ -68,15 +68,22 @@ MAJOR_AIRPORTS = {
     "DAD": "다낭",
     "SIN": "싱가포르",
     "DPS": "발리",
+    "CGK": "자카르타",
     "GUM": "괌",
     "TPE": "타이베이",
     "HKG": "홍콩",
+    "MNL": "마닐라",
     "CEB": "세부",
+    "KUL": "쿠알라룸푸르",
     "HAN": "하노이",
     "SGN": "호치민",
+    "CXR": "나트랑",
+    "PQC": "푸꾸옥",
+    "HKT": "푸켓",
+    "CNX": "치앙마이",
 }
 
-# 지역별 목적지 분류 (내여행찾아줌 대륙 기준)
+# 지역별 목적지 분류 (내여행찾아줌 + 로마일 통합 기준)
 DESTINATIONS_BY_REGION = {
     "AMERICA": {
         "name": "🇺🇸 북미/하와이/캐나다",
@@ -95,8 +102,8 @@ DESTINATIONS_BY_REGION = {
         "airports": ["NRT", "HND", "KIX", "FUK", "CTS", "OKA"],
     },
     "SOUTHEAST_ASIA": {
-        "name": "🌴 아시아/괌",
-        "airports": ["BKK", "DAD", "SIN", "DPS", "GUM", "TPE", "HKG", "CEB", "HAN", "SGN"],
+        "name": "🌴 동남아/아시아/괌",
+        "airports": ["BKK", "SIN", "DAD", "DPS", "CGK", "SGN", "HAN", "MNL", "CEB", "KUL", "CXR", "PQC", "HKT", "CNX", "GUM", "TPE", "HKG"],
     },
 }
 
