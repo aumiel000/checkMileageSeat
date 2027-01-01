@@ -706,14 +706,10 @@
           return `<a href="${cUrl}" target="_blank" class="inline-block text-[11px] px-2 py-0.5 rounded-full hover:opacity-80 transition ${meta.badge}" title="${meta.label} (${c}) 예매 바로가기">${meta.label} (${c})</a>`;
         }).join('<span class="text-slate-300 font-bold mx-1">/</span>');
 
-        const newBadge = g.is_new
-          ? `<span class="ml-1 inline-block text-[10px] font-black bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded">NEW</span>`
-          : '';
-
         tbody.innerHTML += `
           <tr class="hover:bg-blue-50/40 transition">
             <td class="py-2.5 px-3 font-semibold text-slate-800 whitespace-nowrap">${formatDateWithDay(g.date)}</td>
-            <td class="py-2.5 px-3 font-bold text-kal-navy whitespace-nowrap">${g.flight_number}${newBadge}</td>
+            <td class="py-2.5 px-3 font-bold text-kal-navy whitespace-nowrap">${g.flight_number}</td>
             <td class="py-2.5 px-3 text-slate-600 font-mono text-xs whitespace-nowrap">${g.departure_time}</td>
             <td class="py-2.5 px-3">
               <div class="flex flex-wrap items-center gap-y-1">${classBadgesHtml}</div>
