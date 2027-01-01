@@ -779,27 +779,13 @@
       const inFetchedAt = globalDataset.fetched_records?.[`${city}_${dep}_${month}`];
       const srcRec = globalDataset.source_records?.[`${dep}_${city}_${month}`]
         || globalDataset.source_records?.[`${city}_${dep}_${month}`];
-
-      let sourceParts = [];
-      if (srcRec?.sources?.includes('zoommytrip')) {
-        const zTime = srcRec.zoommytrip_collected_at ? ` (${srcRec.zoommytrip_collected_at})` : '';
-        const zUrl = srcRec.zoommytrip_url || 'https://zoommytrip.kr/';
-        sourceParts.push(`출처: <a href="${zUrl}" target="_blank" class="text-kal-blue underline font-semibold">내여행찾아줌(zoommytrip.kr)</a>${zTime}`);
-      }
-      if (srcRec?.sources?.includes('koreanair')) {
-        sourceParts.push(`대한항공 공식 확인됨`);
-      } else if (srcRec?.koreanair_status && srcRec.koreanair_status !== '미실행') {
-        sourceParts.push(`대한항공 공식: ${srcRec.koreanair_status}`);
-      }
-
-      const fetchedNote = sourceParts.length > 0
-        ? ` · ${sourceParts.join(' · ')}`
-        : ((outFetchedAt || inFetchedAt)
-          ? ` · 이 조건 수집 시각: ${outFetchedAt || inFetchedAt}`
-          : ' · 아직 이 월/도시 데이터 미수집');
+      const displayTime = srcRec?.zoommytrip_collected_at || outFetchedAt || inFetchedAt;
+      const fetchedNote = displayTime
+        ? ` · 수집 시각: ${displayTime}`
+        : ' · 아직 이 월/도시 데이터 미수집';
 
       document.getElementById('results-title').innerText = `${mStr} · ${cityName} (${city}) 마일리지 좌석`;
-      document.getElementById('results-sub').innerHTML = `기준 공항: ${depName}(${dep}) · 좌석 등급(${selectedClasses.join(', ') || '없음'})${fetchedNote}`;
+      document.getElementById('results-sub').innerText = `기준 공항: ${depName}(${dep}) · 좌석 등급(${selectedClasses.join(', ') || '없음'})${fetchedNote}`;
 
       document.getElementById('outbound-title').innerText = `${depName}(${dep}) ➔ ${cityName}(${city})`;
       document.getElementById('inbound-title').innerText = `${cityName}(${city}) ➔ ${depName}(${dep})`;
