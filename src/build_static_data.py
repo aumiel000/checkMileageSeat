@@ -166,6 +166,7 @@ def merge_dataset_update(
     max_date_str: str,
     merge_existing: bool = True,
     source_records_update: Optional[Dict[str, Dict[str, Any]]] = None,
+    award_chart: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     기존 데이터셋에 새로 조회한 (노선, 월) 데이터를 반영합니다.
@@ -243,6 +244,7 @@ def merge_dataset_update(
         },
         "fetched_records": merged_fetched,
         "source_records": merged_sources,
+        "award_chart": award_chart if award_chart is not None else base.get("award_chart", {}),
         "booking_window_days": 361,
         "start_date": today_str,
         "end_date": max_date_str,
@@ -260,7 +262,7 @@ async def build_targeted_dataset(
     target_departure: str = "ICN",
     direction: str = "BOTH",
     merge_existing: bool = True,
-    source_mode: str = "both",
+    source_mode: str = "zoommytrip",
 ):
     """
     사용자가 지정한 특정 월(YYYYMM)과 특정 도시(공항코드)만 우선 조회하여
@@ -335,6 +337,7 @@ async def build_targeted_dataset(
             route_sources: List[str] = []
             zoom_collected_at = ""
             zoom_source_url = ""
+            zoom_award_region = ""
             kal_status = "미실행"
             route_answered = False
 
@@ -347,6 +350,7 @@ async def build_targeted_dataset(
                         route_sources.append("zoommytrip")
                         zoom_collected_at = z_meta.get("collected_at", "")
                         zoom_source_url = z_meta.get("source_url", "https://zoommytrip.kr/")
+                        zoom_award_region = z_meta.get("award_region", "")
                         combined_raw.extend(z_seats)
                         logger.info(f"  [zoommytrip] {len(z_seats)}건 확인 (수집시각: {zoom_collected_at or '미표기'})")
                     else:
@@ -408,6 +412,7 @@ async def build_targeted_dataset(
                     "sources": route_sources,
                     "zoommytrip_collected_at": zoom_collected_at,
                     "zoommytrip_url": zoom_source_url,
+                    "award_region": zoom_award_region,
                     "koreanair_status": kal_status,
                 }
 
@@ -439,6 +444,7 @@ async def build_targeted_dataset(
 
         existing = load_existing_dataset(OUTPUT_PATH) if merge_existing else {}
         updated_at = datetime.datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S (KST)")
+        award_chart = zoom_fetcher.get_award_chart() if zoom_fetcher else None
         dataset = merge_dataset_update(
             existing=existing,
             scanned_routes=scanned_routes,
@@ -452,6 +458,7 @@ async def build_targeted_dataset(
             max_date_str=max_date_str,
             merge_existing=merge_existing,
             source_records_update=source_records_update,
+            award_chart=award_chart,
         )
 
         with open(OUTPUT_PATH, "w", encoding="utf-8") as f:
@@ -481,6 +488,7 @@ def build_full_zoommytrip_dataset():
 
     fetcher = ZoomMyTripFetcher()
     all_raw, source_records, index_updated_at = fetcher.fetch_all_available()
+    award_chart = fetcher.get_award_chart()
 
     if not all_raw:
         logger.error("오류: zoommytrip.kr에서 수집된 좌석 데이터가 0건입니다. 기존 파일을 보존하고 종료합니다.")
@@ -562,6 +570,7 @@ def build_full_zoommytrip_dataset():
         },
         "fetched_records": fetched_records,
         "source_records": source_records,
+        "award_chart": award_chart,
         "booking_window_days": 361,
         "start_date": today_str,
         "end_date": max_date_str,
@@ -607,9 +616,9 @@ def parse_args():
     )
     parser.add_argument(
         "--source",
-        default="both",
-        choices=["both", "zoommytrip", "koreanair"],
-        help="데이터 소스 (both: zoommytrip + 대한항공 공식 확인, zoommytrip: 공개 JSON만, koreanair: 대한항공만)",
+        default="zoommytrip",
+        choices=["zoommytrip", "both", "koreanair"],
+        help="데이터 소스 (기본값: zoommytrip 공개 JSON, both: 통합, koreanair: 대한항공만)",
     )
     parser.add_argument(
         "--replace",

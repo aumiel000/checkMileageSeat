@@ -5,6 +5,7 @@ import requests
 logger = logging.getLogger("zoommytrip_fetcher")
 
 INDEX_URL = "https://zoommytrip.kr/data/index.json"
+AWARD_CHART_URL = "https://zoommytrip.kr/data/award_chart.json"
 USER_AGENT = "checkMileageSeat/1.0 (+https://github.com/aumiel000/checkMileageSeat)"
 
 # 공항코드 -> zoommytrip 대륙 키 매핑
@@ -66,6 +67,7 @@ class ZoomMyTripFetcher:
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": USER_AGENT})
         self._index_cache: Optional[Dict[str, Any]] = None
+        self._award_chart_cache: Optional[Dict[str, Any]] = None
         self._continent_meta_cache: Dict[str, Dict[str, Any]] = {}
         self._part_cache: Dict[str, Dict[str, Any]] = {}
 
@@ -79,6 +81,23 @@ class ZoomMyTripFetcher:
             logger.info(f"zoommytrip.kr 공개 인덱스 조회 중: {INDEX_URL}")
             self._index_cache = self._get_json(INDEX_URL)
         return self._index_cache
+
+    def get_award_chart(self) -> Dict[str, Any]:
+        """내여행찾아줌 대한항공(KE) 마일리지 공제표(평수기/성수기)를 반환합니다."""
+        if self._award_chart_cache is None:
+            try:
+                raw = self._get_json(AWARD_CHART_URL)
+                ke = raw.get("airlines", {}).get("KE", {})
+                self._award_chart_cache = {
+                    "updated_at": _format_iso_kst(raw.get("updated_at")),
+                    "description": raw.get("description", ""),
+                    "notes": raw.get("notes", []),
+                    "regions": ke.get("regions", []),
+                }
+            except Exception as e:
+                logger.warning(f"공제표(award_chart.json) 조회 실패: {e}")
+                self._award_chart_cache = {}
+        return self._award_chart_cache
 
     def _get_oneway_continent_url(self, continent: str) -> Optional[str]:
         idx = self.get_index()
@@ -190,6 +209,7 @@ class ZoomMyTripFetcher:
             i_upg = col_idx.get("upgrade")
             i_fn = col_idx.get("flight_no")
             i_new = col_idx.get("is_new")
+            i_region = col_idx.get("award_region")
 
             if i_date is None or i_route is None:
                 continue
@@ -200,6 +220,9 @@ class ZoomMyTripFetcher:
                 raw_date = str(row[i_date]).replace("-", "")
                 if not raw_date.startswith(clean_ym):
                     continue
+
+                if i_region is not None and row[i_region] and not meta.get("award_region"):
+                    meta["award_region"] = str(row[i_region])
 
                 dep_time = str(row[i_time]) if i_time is not None and row[i_time] else ""
                 flight_no = str(row[i_fn]).strip() if i_fn is not None and row[i_fn] else "-"
@@ -289,6 +312,7 @@ class ZoomMyTripFetcher:
                 i_upg = col_idx.get("upgrade")
                 i_fn = col_idx.get("flight_no")
                 i_new = col_idx.get("is_new")
+                i_region = col_idx.get("award_region")
 
                 if i_date is None or i_route is None:
                     continue
@@ -310,6 +334,7 @@ class ZoomMyTripFetcher:
                     dep_time = str(row[i_time]) if i_time is not None and row[i_time] else ""
                     flight_no = str(row[i_fn]).strip() if i_fn is not None and row[i_fn] else "-"
                     is_new = bool(row[i_new]) if i_new is not None else False
+                    award_region = str(row[i_region]) if i_region is not None and row[i_region] else ""
 
                     rec_key = f"{dep_code}_{arr_code}_{raw_date[:6]}"
                     if rec_key not in route_meta_map:
@@ -318,8 +343,11 @@ class ZoomMyTripFetcher:
                             "sources": ["zoommytrip"],
                             "zoommytrip_collected_at": r_ts,
                             "zoommytrip_url": part_html,
+                            "award_region": award_region,
                             "koreanair_status": "미실행",
                         }
+                    elif award_region and not route_meta_map[rec_key].get("award_region"):
+                        route_meta_map[rec_key]["award_region"] = award_region
 
                     for cls_code, c_idx in (("O", i_biz), ("A", i_first), ("Z", i_upg)):
                         if c_idx is not None and _is_seat_available(row[c_idx]):

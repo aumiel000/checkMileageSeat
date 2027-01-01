@@ -146,21 +146,23 @@
         </div>
       </div>
 
-      <!-- Quick City Chips -->
+      <!-- Quick City Chips (내여행찾아줌 활성 노선 기준) -->
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
         <span class="text-[11px] font-bold text-slate-300 mr-1"><i class="fa-solid fa-location-dot text-emerald-400 mr-1"></i>인기 도시:</span>
-        <button type="button" onclick="selectCity('NRT')" data-city-chip="NRT" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">도쿄(NRT)</button>
-        <button type="button" onclick="selectCity('HND')" data-city-chip="HND" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">하네다(HND)</button>
-        <button type="button" onclick="selectCity('KIX')" data-city-chip="KIX" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">오사카(KIX)</button>
-        <button type="button" onclick="selectCity('FUK')" data-city-chip="FUK" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">후쿠오카(FUK)</button>
-        <button type="button" onclick="selectCity('BKK')" data-city-chip="BKK" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">방콕(BKK)</button>
-        <button type="button" onclick="selectCity('DAD')" data-city-chip="DAD" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">다낭(DAD)</button>
-        <button type="button" onclick="selectCity('SIN')" data-city-chip="SIN" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">싱가포르(SIN)</button>
-        <button type="button" onclick="selectCity('HNL')" data-city-chip="HNL" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">하와이(HNL)</button>
         <button type="button" onclick="selectCity('LAX')" data-city-chip="LAX" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">LA(LAX)</button>
         <button type="button" onclick="selectCity('JFK')" data-city-chip="JFK" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">뉴욕(JFK)</button>
+        <button type="button" onclick="selectCity('EWR')" data-city-chip="EWR" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">뉴어크(EWR)</button>
+        <button type="button" onclick="selectCity('SFO')" data-city-chip="SFO" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">샌프란(SFO)</button>
+        <button type="button" onclick="selectCity('SEA')" data-city-chip="SEA" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">시애틀(SEA)</button>
+        <button type="button" onclick="selectCity('HNL')" data-city-chip="HNL" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">하와이(HNL)</button>
+        <button type="button" onclick="selectCity('YVR')" data-city-chip="YVR" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">밴쿠버(YVR)</button>
         <button type="button" onclick="selectCity('CDG')" data-city-chip="CDG" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">파리(CDG)</button>
         <button type="button" onclick="selectCity('LHR')" data-city-chip="LHR" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">런던(LHR)</button>
+        <button type="button" onclick="selectCity('FCO')" data-city-chip="FCO" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">로마(FCO)</button>
+        <button type="button" onclick="selectCity('PRG')" data-city-chip="PRG" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">프라하(PRG)</button>
+        <button type="button" onclick="selectCity('VIE')" data-city-chip="VIE" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">비엔나(VIE)</button>
+        <button type="button" onclick="selectCity('SYD')" data-city-chip="SYD" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">시드니(SYD)</button>
+        <button type="button" onclick="selectCity('AKL')" data-city-chip="AKL" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">오클랜드(AKL)</button>
         <button type="button" onclick="selectCity('ALL')" data-city-chip="ALL" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-amber-200 border border-amber-300/40">전체 도시 보기</button>
       </div>
 
@@ -177,12 +179,12 @@
             <span class="font-bold text-amber-300">일등석 (A)</span>
           </label>
           <label class="inline-flex items-center space-x-1.5 cursor-pointer bg-white/10 px-2.5 py-1 rounded-lg hover:bg-white/20">
-            <input type="checkbox" id="class-X" value="X" checked onchange="onFilterChange()" class="rounded">
-            <span>일반석 (X)</span>
-          </label>
-          <label class="inline-flex items-center space-x-1.5 cursor-pointer bg-white/10 px-2.5 py-1 rounded-lg hover:bg-white/20">
             <input type="checkbox" id="class-Z" value="Z" checked onchange="onFilterChange()" class="rounded">
             <span>승급 (Z)</span>
+          </label>
+          <label class="inline-flex items-center space-x-1.5 cursor-pointer bg-white/10 px-2.5 py-1 rounded-lg hover:bg-white/20 opacity-80" title="일반석 데이터가 포함된 경우 표시됩니다">
+            <input type="checkbox" id="class-X" value="X" onchange="onFilterChange()" class="rounded">
+            <span>일반석 (X)</span>
           </label>
         </div>
 
@@ -204,6 +206,7 @@
       <div>
         <h3 id="results-title" class="text-lg font-black text-slate-800">조회 결과 불러오는 중...</h3>
         <p id="results-sub" class="text-xs text-slate-500 mt-0.5"></p>
+        <p id="results-mileage" class="hidden text-[11px] text-kal-navy font-semibold mt-1"></p>
       </div>
       <div id="results-badges" class="flex flex-wrap items-center gap-2"></div>
     </section>
@@ -787,6 +790,34 @@
       document.getElementById('results-title').innerText = `${mStr} · ${cityName} (${city}) 마일리지 좌석`;
       document.getElementById('results-sub').innerText = `기준 공항: ${depName}(${dep}) · 좌석 등급(${selectedClasses.join(', ') || '없음'})${fetchedNote}`;
 
+      // 공제 마일리지 안내 (award_chart 연동)
+      const mileageEl = document.getElementById('results-mileage');
+      const regionName = srcRec?.award_region;
+      const chartRegions = globalDataset.award_chart?.regions || [];
+      const chartEntry = chartRegions.find(r =>
+        (regionName && r.region === regionName) ||
+        (r.cities || []).some(c => c.includes(cityName) || cityName.includes(c))
+      );
+      if (mileageEl && chartEntry?.roundtrip_per_person) {
+        const rt = chartEntry.roundtrip_per_person;
+        const fmtOw = (v) => v ? Math.round(v / 2).toLocaleString() : '-';
+        const parts = [];
+        if (rt.business?.low_season) {
+          parts.push(`프레스티지 ${fmtOw(rt.business.low_season)}(성수기 ${fmtOw(rt.business.peak_season)})`);
+        }
+        if (rt.first?.low_season) {
+          parts.push(`일등석 ${fmtOw(rt.first.low_season)}(성수기 ${fmtOw(rt.first.peak_season)})`);
+        }
+        if (parts.length > 0) {
+          mileageEl.innerText = `1인 편도 공제 마일: ${parts.join(' · ')} 마일 (왕복 2배 / 세금·유류 별도)`;
+          mileageEl.classList.remove('hidden');
+        } else {
+          mileageEl.classList.add('hidden');
+        }
+      } else if (mileageEl) {
+        mileageEl.classList.add('hidden');
+      }
+
       document.getElementById('outbound-title').innerText = `${depName}(${dep}) ➔ ${cityName}(${city})`;
       document.getElementById('inbound-title').innerText = `${cityName}(${city}) ➔ ${depName}(${dep})`;
       document.getElementById('outbound-count').innerText = `${groupedOut.length}편`;
@@ -833,6 +864,8 @@
       const list = Object.values(cityStats).sort((a, b) => (b.out + b.inb) - (a.out + a.inb));
       document.getElementById('results-title').innerText = `${mStr} · 저장된 전체 도시 요약`;
       document.getElementById('results-sub').innerText = `카드를 클릭하면 해당 도시의 일자별 출국/귀국 상세 시간표를 바로 볼 수 있습니다.`;
+      const mileageEl = document.getElementById('results-mileage');
+      if (mileageEl) mileageEl.classList.add('hidden');
       document.getElementById('results-badges').innerHTML = `<span class="text-xs font-bold bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full">${list.length}개 도시 가능</span>`;
 
       if (list.length === 0) {
@@ -1075,14 +1108,14 @@
               city: inputs.city,
               departure: inputs.departure,
               direction: inputs.direction,
-              source: 'both'
+              source: 'zoommytrip'
             }
           })
         });
 
         if (res.status === 204) {
           setRefreshButtonBusy(true, '수집 중...');
-          showSyncBanner('info', `[${queryText}] 워크플로우가 시작되었습니다. 러너 진행 상태를 확인 중...`, actionsPageUrl);
+          showSyncBanner('info', `[${queryText}] 워크플로우가 시작되었습니다. GitHub 클라우드 진행 상태를 확인 중...`, actionsPageUrl);
           pollWorkflowStatus(repo, token, triggerTime, prevUpdatedAt, actionsPageUrl, queryText);
         } else {
           let errMsg = `HTTP ${res.status}`;
@@ -1106,8 +1139,8 @@
     }
 
     async function pollWorkflowStatus(repo, token, triggerTime, prevUpdatedAt, fallbackUrl, queryText) {
-      const POLL_MS = 8000;
-      const MAX_WAIT_MS = 15 * 60 * 1000;
+      const POLL_MS = 5000;
+      const MAX_WAIT_MS = 10 * 60 * 1000;
 
       const checkOnce = async () => {
         const elapsed = Date.now() - triggerTime;
@@ -1142,7 +1175,7 @@
 
           const runUrl = run.html_url || fallbackUrl;
           if (run.status === 'queued' || run.status === 'waiting' || run.status === 'requested') {
-            showSyncBanner('info', `[${queryText}] 러너 대기 중... PC에서 run_runner.bat 실행 여부를 확인하세요 (${formatElapsed(elapsed)})`, runUrl);
+            showSyncBanner('info', `[${queryText}] GitHub 클라우드 실행 대기 중... (${formatElapsed(elapsed)})`, runUrl);
             syncPollTimer = setTimeout(checkOnce, POLL_MS);
           } else if (run.status === 'in_progress') {
             showSyncBanner('info', `[${queryText}] 좌석 데이터 수집 중... (경과 ${formatElapsed(elapsed)})`, runUrl);

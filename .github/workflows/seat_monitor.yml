@@ -1,7 +1,7 @@
 name: KAL Award Seat Web Dataset Builder
 
 on:
-  # 자동 주기(cron) 실행은 중단하고, 선택한 월/도시 기준 수동 실행(workflow_dispatch)만 지원합니다.
+  # 웹페이지 [필터 즉시 적용] 또는 Actions 탭에서 선택한 월/도시만 즉시 조회합니다.
   workflow_dispatch:
     inputs:
       month:
@@ -10,7 +10,7 @@ on:
         default: '01'
         type: string
       city:
-        description: '조회할 해외 도시 공항코드 또는 지역명 (예: LAX, JFK 또는 NORTH_AMERICA)'
+        description: '조회할 해외 도시 공항코드 또는 지역명 (예: LAX, JFK, CDG, NORTH_AMERICA)'
         required: true
         default: 'LAX'
         type: string
@@ -33,13 +33,13 @@ on:
           - OUTBOUND
           - INBOUND
       source:
-        description: '데이터 소스 (both: zoommytrip + 대한항공 확인, zoommytrip: 공개 JSON만, koreanair: 대한항공만)'
+        description: '데이터 소스 (기본: zoommytrip 공개 JSON)'
         required: false
-        default: 'both'
+        default: 'zoommytrip'
         type: choice
         options:
-          - both
           - zoommytrip
+          - both
           - koreanair
 
 concurrency:
@@ -51,26 +51,21 @@ permissions:
 
 jobs:
   build-dataset:
-    runs-on: self-hosted
-    timeout-minutes: 15
-
-    defaults:
-      run:
-        shell: cmd
+    # 내여행찾아줌 공개 JSON 기본 사용으로 PC를 꺼두어도 GitHub 클라우드에서 10초 내 완료
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Ensure Python is in PATH
-        run: |
-          if exist "C:\Users\aumie\AppData\Local\Programs\Python\Python314" echo C:\Users\aumie\AppData\Local\Programs\Python\Python314>> "%GITHUB_PATH%"
-          if exist "C:\Users\aumie\AppData\Local\Programs\Python\Python314\Scripts" echo C:\Users\aumie\AppData\Local\Programs\Python\Python314\Scripts>> "%GITHUB_PATH%"
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+      - name: Install lightweight dependencies
+        run: pip install requests
 
       - name: Build Dataset for Selected Month & City
         env:
@@ -80,17 +75,17 @@ jobs:
           INPUT_DIRECTION: ${{ github.event.inputs.direction }}
           INPUT_SOURCE: ${{ github.event.inputs.source }}
         run: |
-          if "%INPUT_SOURCE%"=="" set "INPUT_SOURCE=both"
-          python src/build_static_data.py --month "%INPUT_MONTH%" --cities "%INPUT_CITY%" --departure "%INPUT_DEPARTURE%" --direction "%INPUT_DIRECTION%" --source "%INPUT_SOURCE%"
+          SRC="${INPUT_SOURCE:-zoommytrip}"
+          python src/build_static_data.py --month "$INPUT_MONTH" --cities "$INPUT_CITY" --departure "$INPUT_DEPARTURE" --direction "$INPUT_DIRECTION" --source "$SRC"
 
       - name: Commit & push updated dataset to GitHub Pages
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add docs/data/latest_seats.json
-          git diff --cached --quiet docs/data/latest_seats.json
-          if errorlevel 1 (
-            git commit -m "chore: update targeted award seat dataset [skip ci]" && git push origin main
-          ) else (
-            echo No changes in latest_seats.json to commit.
-          )
+          if ! git diff --cached --quiet docs/data/latest_seats.json; then
+            git commit -m "chore: update targeted award seat dataset [skip ci]"
+            git push origin main
+          else
+            echo "No changes in latest_seats.json to commit."
+          fi
