@@ -146,12 +146,13 @@
         </div>
       </div>
 
-      <!-- Quick City Chips (내여행찾아줌 활성 노선 기준) -->
+      <!-- Quick City Chips -->
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
         <span class="text-[11px] font-bold text-slate-300 mr-1"><i class="fa-solid fa-location-dot text-emerald-400 mr-1"></i>인기 도시:</span>
+        <button type="button" onclick="selectCity('NRT')" data-city-chip="NRT" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">도쿄(NRT)</button>
+        <button type="button" onclick="selectCity('HND')" data-city-chip="HND" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">하네다(HND)</button>
         <button type="button" onclick="selectCity('LAX')" data-city-chip="LAX" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">LA(LAX)</button>
         <button type="button" onclick="selectCity('JFK')" data-city-chip="JFK" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">뉴욕(JFK)</button>
-        <button type="button" onclick="selectCity('EWR')" data-city-chip="EWR" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">뉴어크(EWR)</button>
         <button type="button" onclick="selectCity('SFO')" data-city-chip="SFO" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">샌프란(SFO)</button>
         <button type="button" onclick="selectCity('SEA')" data-city-chip="SEA" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">시애틀(SEA)</button>
         <button type="button" onclick="selectCity('HNL')" data-city-chip="HNL" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">하와이(HNL)</button>
@@ -162,7 +163,6 @@
         <button type="button" onclick="selectCity('PRG')" data-city-chip="PRG" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">프라하(PRG)</button>
         <button type="button" onclick="selectCity('VIE')" data-city-chip="VIE" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">비엔나(VIE)</button>
         <button type="button" onclick="selectCity('SYD')" data-city-chip="SYD" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">시드니(SYD)</button>
-        <button type="button" onclick="selectCity('AKL')" data-city-chip="AKL" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-white">오클랜드(AKL)</button>
         <button type="button" onclick="selectCity('ALL')" data-city-chip="ALL" class="city-chip px-2.5 py-1 rounded-lg font-semibold transition bg-white/10 hover:bg-white/20 text-amber-200 border border-amber-300/40">전체 도시 보기</button>
       </div>
 
@@ -1104,7 +1104,7 @@
               city: inputs.city,
               departure: inputs.departure,
               direction: inputs.direction,
-              source: 'zoommytrip'
+              source: 'auto'
             }
           })
         });

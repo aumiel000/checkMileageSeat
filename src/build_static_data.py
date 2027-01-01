@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from config import MAJOR_AIRPORTS, DESTINATIONS_BY_REGION
 from zoommytrip_fetcher import ZoomMyTripFetcher
+from roamile_fetcher import RoamileFetcher
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("build_static_data")
@@ -262,13 +263,15 @@ async def build_targeted_dataset(
     target_departure: str = "ICN",
     direction: str = "BOTH",
     merge_existing: bool = True,
-    source_mode: str = "zoommytrip",
+    source_mode: str = "auto",
 ):
     """
     사용자가 지정한 특정 월(YYYYMM)과 특정 도시(공항코드)만 우선 조회하여
     docs/data/latest_seats.json 을 생성/병합 갱신합니다.
-    - source_mode='both': 내여행찾아줌(zoommytrip.kr) 공개 JSON + 대한항공 공식 확인 통합
-    - source_mode='zoommytrip': 내여행찾아줌 공개 JSON만 고속 조회 (브라우저 불필요)
+    - source_mode='auto': zoommytrip.kr 우선 조회 후 미지원 노선(일본·아시아·김해/김포 등)은 roamile.com 자동 조회
+    - source_mode='zoommytrip': 내여행찾아줌 공개 JSON만 조회
+    - source_mode='roamile': 로마일 공개 검색만 조회
+    - source_mode='both': zoommytrip + roamile 통합 조회
     - source_mode='koreanair': 대한항공 공식 페이지만 조회
     동일한 (노선, 월)을 다시 조회하면 기존 데이터는 삭제되고 새 데이터로 교체됩니다.
     """
@@ -288,9 +291,9 @@ async def build_targeted_dataset(
     if clean_dir not in ("BOTH", "OUTBOUND", "INBOUND"):
         clean_dir = "BOTH"
 
-    clean_source = (source_mode or "both").strip().lower()
-    if clean_source not in ("both", "zoommytrip", "koreanair"):
-        clean_source = "both"
+    clean_source = (source_mode or "auto").strip().lower()
+    if clean_source not in ("auto", "zoommytrip", "roamile", "both", "koreanair"):
+        clean_source = "auto"
 
     routes_to_scan: List[Dict[str, str]] = []
     if clean_dir in ("BOTH", "OUTBOUND"):
@@ -300,10 +303,12 @@ async def build_targeted_dataset(
         for city in target_cities:
             routes_to_scan.append({"direction": "INBOUND", "dep": city, "arr": clean_dep})
 
-    use_zoom = clean_source in ("both", "zoommytrip")
-    use_kal = clean_source in ("both", "koreanair")
+    use_zoom = clean_source in ("auto", "both", "zoommytrip")
+    use_roamile = clean_source in ("auto", "both", "roamile")
+    use_kal = clean_source == "koreanair"
 
     zoom_fetcher = ZoomMyTripFetcher() if use_zoom else None
+    roamile_fetcher = RoamileFetcher() if use_roamile else None
     kal_finder = None
     if use_kal:
         from kal_seat_finder import KALAwardFinder
@@ -338,6 +343,7 @@ async def build_targeted_dataset(
             zoom_collected_at = ""
             zoom_source_url = ""
             zoom_award_region = ""
+            zoom_had_continent = False
             kal_status = "미실행"
             route_answered = False
 
@@ -345,7 +351,8 @@ async def build_targeted_dataset(
             if zoom_fetcher:
                 try:
                     z_seats, z_meta = zoom_fetcher.fetch_month_seats(dep, arr, clean_month)
-                    if z_meta.get("continent_available"):
+                    if z_meta.get("continent_available") and (dep == "ICN" or arr == "ICN"):
+                        zoom_had_continent = True
                         route_answered = True
                         route_sources.append("zoommytrip")
                         zoom_collected_at = z_meta.get("collected_at", "")
@@ -354,9 +361,30 @@ async def build_targeted_dataset(
                         combined_raw.extend(z_seats)
                         logger.info(f"  [zoommytrip] {len(z_seats)}건 확인 (수집시각: {zoom_collected_at or '미표기'})")
                     else:
-                        logger.info(f"  [zoommytrip] 해당 대륙/월 데이터 없음")
+                        logger.info("  [zoommytrip] 해당 노선/대륙 미지원 또는 0건")
                 except Exception as e:
                     logger.warning(f"  [zoommytrip] 조회 오류: {e}")
+
+            # 2) roamile.com 공개 검색 조회 (auto 모드에서는 zoommytrip 미지원/김해·김포·일본 등일 때 자동 실행)
+            should_run_roamile = roamile_fetcher and (
+                clean_source in ("roamile", "both") or (clean_source == "auto" and not zoom_had_continent)
+            )
+            if should_run_roamile:
+                try:
+                    r_seats, r_meta = roamile_fetcher.fetch_month_seats(dep, arr, clean_month)
+                    if r_meta.get("ok"):
+                        route_answered = True
+                        route_sources.append("roamile")
+                        if r_meta.get("collected_at") and not zoom_collected_at:
+                            zoom_collected_at = r_meta["collected_at"]
+                        combined_raw.extend(r_seats)
+                        logger.info(f"  [roamile] {len(r_seats)}건 확인 (확인시각: {r_meta.get('collected_at') or '미표기'})")
+                    else:
+                        logger.warning("  [roamile] 응답 없음 또는 속도 제한")
+                except Exception as e:
+                    logger.warning(f"  [roamile] 조회 오류: {e}")
+                if idx + 1 < len(routes_to_scan):
+                    await asyncio.sleep(3.0)
 
             # 2) 대한항공 공식 홈페이지 조회 (연속 2회 실패 시 추가 지연 방지를 위해 나머지 노선 스킵)
             if kal_finder and kal_consecutive_failures < 2:
@@ -616,9 +644,9 @@ def parse_args():
     )
     parser.add_argument(
         "--source",
-        default="zoommytrip",
-        choices=["zoommytrip", "both", "koreanair"],
-        help="데이터 소스 (기본값: zoommytrip 공개 JSON, both: 통합, koreanair: 대한항공만)",
+        default="auto",
+        choices=["auto", "zoommytrip", "roamile", "both", "koreanair"],
+        help="데이터 소스 (기본값: auto - 북미/유럽/대양주는 zoommytrip, 일본/김해·김포 등은 roamile 자동 조회)",
     )
     parser.add_argument(
         "--replace",
