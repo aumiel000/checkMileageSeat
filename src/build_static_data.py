@@ -92,6 +92,101 @@ def load_existing_dataset(path: str) -> Dict[str, Any]:
         return {}
 
 
+def merge_dataset_update(
+    existing: Dict[str, Any],
+    scanned_routes: Dict[str, Dict[str, Any]],
+    scanned_summaries: List[Dict[str, Any]],
+    clean_month: str,
+    target_cities: List[str],
+    clean_dep: str,
+    clean_dir: str,
+    updated_at: str,
+    today_str: str,
+    max_date_str: str,
+    merge_existing: bool = True,
+) -> Dict[str, Any]:
+    """
+    기존 데이터셋에 새로 조회한 (노선, 월) 데이터를 반영합니다.
+    - 다른 월/다른 노선의 기존 데이터는 유지합니다.
+    - 동일한 (노선, 월)의 기존 데이터는 모두 삭제하고 새로 받아온 데이터로 교체합니다.
+    - 이번 조회에서 해당 월 항공편이 0건(매진)이 되어 노선에 남은 항공편이 없으면 노선 항목도 깔끔히 정리합니다.
+    """
+    base = existing if merge_existing and isinstance(existing, dict) else {}
+    merged_routes: Dict[str, Dict[str, Any]] = {
+        rk: dict(rv, flights=list(rv.get("flights", [])))
+        for rk, rv in base.get("routes_data", {}).items()
+    }
+    merged_summaries: List[Dict[str, Any]] = list(base.get("destinations_summary", []))
+    merged_fetched: Dict[str, str] = dict(base.get("fetched_records", {}))
+
+    scanned_route_keys = set(scanned_routes.keys())
+
+    # 1. 동일한 (노선, 월)의 기존 항공편 삭제 후 새 데이터만 반영
+    for rk, new_route in scanned_routes.items():
+        prev_route = merged_routes.get(rk)
+        kept_flights = []
+        if prev_route and merge_existing:
+            kept_flights = [
+                f for f in prev_route.get("flights", [])
+                if not (f.get("date") or f.get("d") or "").startswith(clean_month)
+            ]
+
+        combined_flights = kept_flights + list(new_route.get("flights", []))
+        if combined_flights:
+            merged_routes[rk] = {
+                "direction": new_route["direction"],
+                "departure": new_route["departure"],
+                "departure_name": new_route["departure_name"],
+                "arrival": new_route["arrival"],
+                "arrival_name": new_route["arrival_name"],
+                "flights": combined_flights,
+            }
+        else:
+            merged_routes.pop(rk, None)
+
+        merged_fetched[f"{rk}_{clean_month}"] = updated_at
+
+    # 2. 동일한 (노선, 월)의 기존 요약 삭제 후 새 요약 반영
+    merged_summaries = [
+        item for item in merged_summaries
+        if not (
+            item.get("month") == clean_month
+            and f"{item.get('departure')}_{item.get('destination')}" in scanned_route_keys
+        )
+    ]
+    merged_summaries.extend(scanned_summaries)
+
+    # 3. 실제 데이터가 남아 있는 월 목록 재산출
+    active_months = set()
+    for rv in merged_routes.values():
+        for f in rv.get("flights", []):
+            f_date = f.get("date") or f.get("d") or ""
+            if len(f_date) >= 6:
+                active_months.add(f_date[:6])
+    active_months.add(clean_month)
+
+    return {
+        "updated_at": updated_at,
+        "departure": clean_dep,
+        "departure_name": MAJOR_AIRPORTS.get(clean_dep, clean_dep),
+        "last_query": {
+            "month": clean_month,
+            "cities": target_cities,
+            "departure": clean_dep,
+            "direction": clean_dir,
+        },
+        "fetched_records": merged_fetched,
+        "booking_window_days": 361,
+        "start_date": today_str,
+        "end_date": max_date_str,
+        "months": sorted(list(active_months)),
+        "airports": MAJOR_AIRPORTS,
+        "regions": DESTINATIONS_BY_REGION,
+        "destinations_summary": merged_summaries,
+        "routes_data": merged_routes,
+    }
+
+
 async def build_targeted_dataset(
     target_month: str,
     target_cities: List[str],
@@ -102,7 +197,7 @@ async def build_targeted_dataset(
     """
     사용자가 지정한 특정 월(YYYYMM)과 특정 도시(공항코드)만 우선 조회하여
     docs/data/latest_seats.json 을 생성/병합 갱신합니다.
-    (향후 데이터 수집기 교체 시 finder 호출부만 대체할 수 있도록 분리)
+    동일한 (노선, 월)을 다시 조회하면 기존 데이터는 삭제되고 새 데이터로 교체됩니다.
     """
     os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
 
@@ -131,6 +226,7 @@ async def build_targeted_dataset(
     finder = KALAwardFinder()
     scanned_routes: Dict[str, Dict[str, Any]] = {}
     scanned_summaries: List[Dict[str, Any]] = []
+    total_raw_flights = 0
     total_seats_found = 0
 
     try:
@@ -151,6 +247,7 @@ async def build_targeted_dataset(
 
             try:
                 month_seats = await finder.fetch_month_seats(dep, arr, clean_month)
+                total_raw_flights += len(month_seats)
 
                 for s in month_seats:
                     f_date = s.get("date", "")
@@ -171,95 +268,65 @@ async def build_targeted_dataset(
                     for s in avail
                 ]
 
-                scanned_routes[route_key] = {
-                    "direction": d_dir,
-                    "departure": dep,
-                    "departure_name": dep_name,
-                    "arrival": arr,
-                    "arrival_name": arr_name,
-                    "flights": compact_avail,
-                }
-                total_seats_found += len(compact_avail)
+                if len(month_seats) > 0:
+                    scanned_routes[route_key] = {
+                        "direction": d_dir,
+                        "departure": dep,
+                        "departure_name": dep_name,
+                        "arrival": arr,
+                        "arrival_name": arr_name,
+                        "flights": compact_avail,
+                    }
+                    total_seats_found += len(compact_avail)
 
-                if avail:
-                    scanned_summaries.append(
-                        {
-                            "direction": d_dir,
-                            "departure": dep,
-                            "departure_name": dep_name,
-                            "destination": arr,
-                            "destination_name": arr_name,
-                            "month": clean_month,
-                            "total_seats": len(avail),
-                            "classes": sorted(list(set(s["booking_class"] for s in avail))),
-                            "dates": sorted(list(set(s["date"] for s in avail))),
-                        }
-                    )
+                    if avail:
+                        scanned_summaries.append(
+                            {
+                                "direction": d_dir,
+                                "departure": dep,
+                                "departure_name": dep_name,
+                                "destination": arr,
+                                "destination_name": arr_name,
+                                "month": clean_month,
+                                "total_seats": len(avail),
+                                "classes": sorted(list(set(s["booking_class"] for s in avail))),
+                                "dates": sorted(list(set(s["date"] for s in avail))),
+                            }
+                        )
 
                 if idx + 1 < len(routes_to_scan):
                     await asyncio.sleep(random.uniform(1.0, 2.0))
             except Exception as e:
                 logger.error(f"  [{d_dir}] {dep}->{arr} {clean_month} 조회 실패: {e}")
 
-        if total_seats_found == 0:
+        if total_raw_flights == 0:
             logger.error(
-                f"오류: 선택한 조건(월={clean_month}, 도시={target_cities})에서 수집된 유효 좌석 데이터가 0건입니다. "
-                f"기존 {OUTPUT_PATH} 파일을 보존하고 종료합니다."
+                f"오류: 선택한 조건(월={clean_month}, 도시={target_cities})에서 정상 항공편 응답을 받지 못했습니다(0건). "
+                f"네트워크 차단 또는 API 오류로 판단하여 기존 {OUTPUT_PATH} 파일을 보존하고 종료합니다."
             )
             sys.exit(1)
 
         existing = load_existing_dataset(OUTPUT_PATH) if merge_existing else {}
-        merged_routes = dict(existing.get("routes_data", {}))
-        merged_summaries = list(existing.get("destinations_summary", []))
-        merged_months = set(existing.get("months", []))
-        merged_months.add(clean_month)
-
-        # 이번 스캔 대상 (route_key, clean_month) 항목만 교체 병합
-        scanned_route_keys = set(scanned_routes.keys())
-        for rk, new_route in scanned_routes.items():
-            prev_route = merged_routes.get(rk)
-            if prev_route and merge_existing:
-                kept_flights = [
-                    f for f in prev_route.get("flights", [])
-                    if not (f.get("date") or f.get("d") or "").startswith(clean_month)
-                ]
-                new_route["flights"] = kept_flights + new_route["flights"]
-            merged_routes[rk] = new_route
-
-        merged_summaries = [
-            item for item in merged_summaries
-            if not (
-                item.get("month") == clean_month
-                and f"{item.get('departure')}_{item.get('destination')}" in scanned_route_keys
-            )
-        ]
-        merged_summaries.extend(scanned_summaries)
-
-        dataset = {
-            "updated_at": datetime.datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S (KST)"),
-            "departure": clean_dep,
-            "departure_name": MAJOR_AIRPORTS.get(clean_dep, clean_dep),
-            "last_query": {
-                "month": clean_month,
-                "cities": target_cities,
-                "departure": clean_dep,
-                "direction": clean_dir,
-            },
-            "booking_window_days": 361,
-            "start_date": today_str,
-            "end_date": max_date_str,
-            "months": sorted(list(merged_months)),
-            "airports": MAJOR_AIRPORTS,
-            "regions": DESTINATIONS_BY_REGION,
-            "destinations_summary": merged_summaries,
-            "routes_data": merged_routes,
-        }
+        updated_at = datetime.datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S (KST)")
+        dataset = merge_dataset_update(
+            existing=existing,
+            scanned_routes=scanned_routes,
+            scanned_summaries=scanned_summaries,
+            clean_month=clean_month,
+            target_cities=target_cities,
+            clean_dep=clean_dep,
+            clean_dir=clean_dir,
+            updated_at=updated_at,
+            today_str=today_str,
+            max_date_str=max_date_str,
+            merge_existing=merge_existing,
+        )
 
         with open(OUTPUT_PATH, "w", encoding="utf-8") as f:
             json.dump(dataset, f, ensure_ascii=False, separators=(",", ":"))
 
         logger.info(
-            f"성공! 월={clean_month}, 도시={target_cities} 기준 총 {total_seats_found}건의 좌석 데이터가 저장되었습니다: {OUTPUT_PATH}"
+            f"성공! 월={clean_month}, 도시={target_cities} 기준 총 {total_seats_found}건의 좌석 데이터가 반영되었습니다: {OUTPUT_PATH}"
         )
     finally:
         await finder.close()

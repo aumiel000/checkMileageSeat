@@ -664,15 +664,27 @@
         const mStr = `${month.substring(0, 4)}년 ${month.substring(4, 6)}월`;
         const sampleDate = `${month}01`;
         const directUrl = getKoreanAirBookingUrl(dep, arr, sampleDate, 'O');
+        const fetchedAt = globalDataset?.fetched_records?.[`${dep}_${arr}_${month}`];
+        const statusMsg = fetchedAt
+          ? `${mStr} ${getAirportName(dep)} ➔ ${getAirportName(arr)} 예약 가능한 빈 좌석이 없습니다.`
+          : `${mStr} ${getAirportName(dep)} ➔ ${getAirportName(arr)} 아직 받아온 데이터가 없습니다.`;
+        const subMsg = fetchedAt
+          ? `마지막 조회 시각: ${fetchedAt} · 좌석 등급 필터를 넓히거나 다시 조회해 보세요.`
+          : `상단의 [필터 즉시 적용]을 눌러 이 월/도시의 데이터를 받아오세요.`;
         tbody.innerHTML = `
           <tr>
             <td colspan="5" class="py-10 px-4 text-center text-slate-400">
               <i class="fa-regular fa-calendar-xmark text-2xl text-slate-300 mb-2 block"></i>
-              <p class="text-xs font-bold text-slate-600">${mStr} ${getAirportName(dep)} ➔ ${getAirportName(arr)} 저장된 빈 좌석이 없습니다.</p>
-              <p class="text-[11px] text-slate-400 mt-1">좌석 등급 필터를 넓히거나 대한항공 공식 페이지에서 직접 확인해 보세요.</p>
-              <a href="${directUrl}" target="_blank" class="inline-flex items-center space-x-1 mt-3 text-xs font-bold text-kal-blue hover:underline">
-                <span>대한항공에서 직접 검색 ↗</span>
-              </a>
+              <p class="text-xs font-bold text-slate-600">${statusMsg}</p>
+              <p class="text-[11px] text-slate-400 mt-1">${subMsg}</p>
+              <div class="mt-3 flex items-center justify-center gap-3">
+                <button type="button" onclick="applyFilterAndRunAction()" class="text-xs bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-lg shadow-xs">
+                  지금 데이터 받아오기
+                </button>
+                <a href="${directUrl}" target="_blank" class="inline-flex items-center space-x-1 text-xs font-bold text-kal-blue hover:underline">
+                  <span>대한항공에서 직접 검색 ↗</span>
+                </a>
+              </div>
             </td>
           </tr>
         `;
@@ -757,9 +769,14 @@
 
       const depName = getAirportName(dep);
       const cityName = getAirportName(city);
+      const outFetchedAt = globalDataset.fetched_records?.[`${dep}_${city}_${month}`];
+      const inFetchedAt = globalDataset.fetched_records?.[`${city}_${dep}_${month}`];
+      const fetchedNote = (outFetchedAt || inFetchedAt)
+        ? ` · 이 조건 수집 시각: ${outFetchedAt || inFetchedAt}`
+        : ' · 아직 이 월/도시 데이터 미수집';
 
       document.getElementById('results-title').innerText = `${mStr} · ${cityName} (${city}) 마일리지 좌석`;
-      document.getElementById('results-sub').innerText = `기준 공항: ${depName}(${dep}) · 선택한 좌석 등급(${selectedClasses.join(', ') || '없음'}) 기준`;
+      document.getElementById('results-sub').innerText = `기준 공항: ${depName}(${dep}) · 좌석 등급(${selectedClasses.join(', ') || '없음'})${fetchedNote}`;
 
       document.getElementById('outbound-title').innerText = `${depName}(${dep}) ➔ ${cityName}(${city})`;
       document.getElementById('inbound-title').innerText = `${cityName}(${city}) ➔ ${depName}(${dep})`;
