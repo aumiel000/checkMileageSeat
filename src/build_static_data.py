@@ -555,6 +555,35 @@ def build_full_zoommytrip_dataset():
                 }
             )
 
+    # 실제 항공편이 존재하는 공항/지역만 추려서 데이터셋 메타에 반영
+    active_foreign_codes = set()
+    active_korean_codes = set()
+    for rk in routes_data.keys():
+        dep, arr = rk.split("_", 1)
+        if dep in korean_codes:
+            active_korean_codes.add(dep)
+            active_foreign_codes.add(arr)
+        else:
+            active_korean_codes.add(arr)
+            active_foreign_codes.add(dep)
+
+    filtered_regions: Dict[str, Dict[str, Any]] = {}
+    for rkey, rinfo in DESTINATIONS_BY_REGION.items():
+        present = [c for c in rinfo["airports"] if c in active_foreign_codes]
+        if present:
+            filtered_regions[rkey] = {"name": rinfo["name"], "airports": present}
+
+    # 사전 정의되지 않은 신규 공항이 index.json에 등장한 경우 자동 포함
+    known_in_regions = {c for r in filtered_regions.values() for c in r["airports"]}
+    extra_codes = sorted(active_foreign_codes - known_in_regions)
+    if extra_codes:
+        filtered_regions["OTHER"] = {"name": "🌐 기타 노선", "airports": extra_codes}
+
+    active_airports = {
+        code: MAJOR_AIRPORTS.get(code, code)
+        for code in sorted(active_korean_codes | active_foreign_codes)
+    }
+
     total_seats = sum(len(r["flights"]) for r in routes_data.values())
     dataset = {
         "updated_at": index_updated_at or updated_at,
@@ -575,8 +604,8 @@ def build_full_zoommytrip_dataset():
         "start_date": today_str,
         "end_date": max_date_str,
         "months": sorted(list(active_months)),
-        "airports": MAJOR_AIRPORTS,
-        "regions": DESTINATIONS_BY_REGION,
+        "airports": active_airports,
+        "regions": filtered_regions,
         "destinations_summary": destinations_summary,
         "routes_data": routes_data,
     }
