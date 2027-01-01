@@ -792,11 +792,9 @@
       document.getElementById('outbound-count').innerText = `${groupedOut.length}편`;
       document.getElementById('inbound-count').innerText = `${groupedIn.length}편`;
 
-      const outDays = new Set(groupedOut.map(g => g.date)).size;
-      const inDays = new Set(groupedIn.map(g => g.date)).size;
       badgesBox.innerHTML = `
-        ${showOut ? `<span class="text-xs font-bold bg-blue-100 text-kal-blue px-3 py-1 rounded-full">출국 ${groupedOut.length}편 (${outDays}일)</span>` : ''}
-        ${showIn ? `<span class="text-xs font-bold bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full">귀국 ${groupedIn.length}편 (${inDays}일)</span>` : ''}
+        ${showOut ? `<span class="text-xs font-bold bg-blue-100 text-kal-blue px-3 py-1 rounded-full">출국 ${groupedOut.length}편</span>` : ''}
+        ${showIn ? `<span class="text-xs font-bold bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full">귀국 ${groupedIn.length}편</span>` : ''}
       `;
 
       if (showOut) renderFlightRows('outbound-tbody', groupedOut, dep, city, month);
