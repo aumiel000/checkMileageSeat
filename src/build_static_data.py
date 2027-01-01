@@ -1,10 +1,13 @@
+import argparse
 import asyncio
 import datetime
 import json
 import logging
 import os
 import random
+import re
 import sys
+from typing import Any, Dict, List, Optional
 
 # Ensure utf-8 stdout on Windows
 if sys.platform == "win32":
@@ -22,17 +25,87 @@ from kal_seat_finder import KALAwardFinder
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("build_static_data")
 
-OUTPUT_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "data", "latest_seats.json")
+OUTPUT_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "docs",
+    "data",
+    "latest_seats.json",
+)
 
-async def build_static_dataset(max_months: int = 14, target_departure: str = "ICN"):
+KST = datetime.timezone(datetime.timedelta(hours=9))
+
+
+def normalize_month(raw_month: Optional[str], today: datetime.date) -> str:
     """
-    주요 목적지들의 마일리지 좌석을 일괄 스캔하여 GitHub Pages용 정적 데이터셋(latest_seats.json)을 생성합니다.
-    대한항공 마일리지 예약 가능한 최대 기간(향후 361일, 당월 포함 최대 14개월)을 지원합니다.
+    월 입력값(MM, YYYYMM, YYYY-MM 등)을 YYYYMM 형식으로 정규화합니다.
+    MM만 입력된 경우 현재 월 기준 가장 가까운 미래/당월 연도를 자동 매핑합니다.
+    """
+    if not raw_month or not str(raw_month).strip():
+        return today.strftime("%Y%m")
+
+    digits = re.sub(r"[^0-9]", "", str(raw_month).strip())
+    if len(digits) == 6:
+        year = int(digits[:4])
+        month = int(digits[4:6])
+        if 1 <= month <= 12:
+            return f"{year:04d}{month:02d}"
+        raise ValueError(f"유효하지 않은 월입니다: {raw_month}")
+
+    if len(digits) in (1, 2):
+        month = int(digits)
+        if not (1 <= month <= 12):
+            raise ValueError(f"월은 01~12 사이여야 합니다: {raw_month}")
+        year = today.year if month >= today.month else today.year + 1
+        return f"{year:04d}{month:02d}"
+
+    raise ValueError(f"월 형식을 인식할 수 없습니다 (예: 03 또는 202703): {raw_month}")
+
+
+def parse_cities(raw_cities: Optional[str], departure: str) -> List[str]:
+    """쉼표로 구분된 도시 공항코드 목록을 파싱하고 검증합니다."""
+    if not raw_cities or not str(raw_cities).strip():
+        return ["NRT"]
+
+    tokens = [t.strip().upper() for t in re.split(r"[,\s]+", str(raw_cities).strip()) if t.strip()]
+    cities: List[str] = []
+    for code in tokens:
+        if code == departure or not re.fullmatch(r"[A-Z]{3}", code):
+            continue
+        if code not in cities:
+            cities.append(code)
+
+    if not cities:
+        raise ValueError(f"유효한 도착 도시 공항코드(3자리 영문)가 없습니다: {raw_cities}")
+    return cities
+
+
+def load_existing_dataset(path: str) -> Dict[str, Any]:
+    """기존 정적 데이터셋이 존재하면 불러와 병합 기반으로 사용합니다."""
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except Exception as e:
+        logger.warning(f"기존 데이터셋 로드 실패(새로 생성합니다): {e}")
+        return {}
+
+
+async def build_targeted_dataset(
+    target_month: str,
+    target_cities: List[str],
+    target_departure: str = "ICN",
+    direction: str = "BOTH",
+    merge_existing: bool = True,
+):
+    """
+    사용자가 지정한 특정 월(YYYYMM)과 특정 도시(공항코드)만 우선 조회하여
+    docs/data/latest_seats.json 을 생성/병합 갱신합니다.
+    (향후 데이터 수집기 교체 시 finder 호출부만 대체할 수 있도록 분리)
     """
     os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
 
-    # 한국 표준시(KST) 기준 현재 일자 및 361일(대한항공 마일리지 예약 가능 기간) 산출
-    KST = datetime.timezone(datetime.timedelta(hours=9))
     now = datetime.datetime.now(KST)
     today = now.date()
     max_date = today + datetime.timedelta(days=361)
@@ -41,171 +114,203 @@ async def build_static_dataset(max_months: int = 14, target_departure: str = "IC
     max_date_str = max_date.strftime("%Y%m%d")
     now_time_str = now.strftime("%H:%M")
 
-    # 오늘이 속한 년월부터 361일 후가 속한 년월까지 동적 산출 (과거 월 자동 배제, 내년 오픈 월 포함)
-    curr_y, curr_m = today.year, today.month
-    end_y, end_m = max_date.year, max_date.month
-    months_to_scan = []
-    while (curr_y < end_y) or (curr_y == end_y and curr_m <= end_m):
-        months_to_scan.append(f"{curr_y}{curr_m:02d}")
-        curr_m += 1
-        if curr_m > 12:
-            curr_m = 1
-            curr_y += 1
+    clean_month = normalize_month(target_month, today)
+    clean_dep = (target_departure or "ICN").strip().upper()
+    clean_dir = (direction or "BOTH").strip().upper()
+    if clean_dir not in ("BOTH", "OUTBOUND", "INBOUND"):
+        clean_dir = "BOTH"
 
-    # 대표 목적지 목록 추출
-    key_destinations = [
-        # 일본
-        "NRT", "HND", "KIX", "FUK", "CTS", "OKA",
-        # 동남아 / 휴양지
-        "BKK", "DAD", "SIN", "DPS", "GUM", "TPE", "HKG",
-        # 미주 / 하와이
-        "HNL", "LAX", "JFK", "SFO",
-        # 유럽
-        "CDG", "LHR", "FCO", "BCN",
-        # 대양주
-        "SYD", "AKL"
-    ]
-
-    # 스캔 대상 노선 목록 (출국편: ICN ➔ 해외 / 귀국편: 해외 ➔ ICN)
-    routes_to_scan = []
-    # 1. 서울 출발 (OUTBOUND)
-    for city in key_destinations:
-        if city != target_departure:
-            routes_to_scan.append({
-                "direction": "OUTBOUND",
-                "dep": target_departure,
-                "arr": city
-            })
-    # 2. 서울 귀국 (INBOUND)
-    for city in key_destinations:
-        if city != target_departure:
-            routes_to_scan.append({
-                "direction": "INBOUND",
-                "dep": city,
-                "arr": target_departure
-            })
+    routes_to_scan: List[Dict[str, str]] = []
+    if clean_dir in ("BOTH", "OUTBOUND"):
+        for city in target_cities:
+            routes_to_scan.append({"direction": "OUTBOUND", "dep": clean_dep, "arr": city})
+    if clean_dir in ("BOTH", "INBOUND"):
+        for city in target_cities:
+            routes_to_scan.append({"direction": "INBOUND", "dep": city, "arr": clean_dep})
 
     finder = KALAwardFinder()
-    all_routes_data = {}
-    destinations_summary = []
+    scanned_routes: Dict[str, Dict[str, Any]] = {}
+    scanned_summaries: List[Dict[str, Any]] = []
+    total_seats_found = 0
 
     try:
-        logger.info(f"GitHub Pages 데이터 빌드 시작: 대상 노선={len(routes_to_scan)}개 (출국 {len(key_destinations)}개 + 귀국 {len(key_destinations)}개), 월 목록={months_to_scan}")
-
-        today_str = now.strftime("%Y%m%d")
-        now_time_str = now.strftime("%H:%M")
+        logger.info(
+            f"선택 조건 데이터 빌드 시작: 월={clean_month}, 기준공항={clean_dep}, "
+            f"도시={target_cities}, 방향={clean_dir} (총 {len(routes_to_scan)}개 노선)"
+        )
 
         for idx, r in enumerate(routes_to_scan):
-            if idx > 0 and idx % 12 == 0:
-                logger.info(f"스캔 진행 중({idx}/{len(routes_to_scan)}): 브라우저 안정성을 위해 세션을 클린 갱신합니다...")
-                try:
-                    await finder.refresh_session()
-                except Exception as e:
-                    logger.warning(f"세션 주기 갱신 예외({e}), 계속 진행...")
-
-            direction = r["direction"]
+            d_dir = r["direction"]
             dep = r["dep"]
             arr = r["arr"]
             dep_name = MAJOR_AIRPORTS.get(dep, dep)
             arr_name = MAJOR_AIRPORTS.get(arr, arr)
-
             route_key = f"{dep}_{arr}"
-            logger.info(f"스캔 중 [{direction}]: {dep_name}({dep}) ➔ {arr_name}({arr}) ...")
 
-            all_routes_data[route_key] = {
-                "direction": direction,
-                "departure": dep,
-                "departure_name": dep_name,
-                "arrival": arr,
-                "arrival_name": arr_name,
-                "flights": []
-            }
+            logger.info(f"[{idx + 1}/{len(routes_to_scan)}] [{d_dir}] {dep_name}({dep}) -> {arr_name}({arr}) ({clean_month})")
 
-            for ym in months_to_scan:
-                try:
-                    month_seats = await finder.fetch_month_seats(dep, arr, ym)
+            try:
+                month_seats = await finder.fetch_month_seats(dep, arr, clean_month)
 
-                    # 과거 날짜, 361일 초과 미래 항공편, 이미 출발한 당일 항공편 제외 처리
-                    for s in month_seats:
-                        f_date = s.get("date", "")
-                        f_time = s.get("departure_time", "")
-                        if f_date < today_str or f_date > max_date_str:
-                            s["available"] = False
-                        elif f_date == today_str and f_time and f_time <= now_time_str:
-                            s["available"] = False
+                for s in month_seats:
+                    f_date = s.get("date", "")
+                    f_time = s.get("departure_time", "")
+                    if f_date < today_str or f_date > max_date_str:
+                        s["available"] = False
+                    elif f_date == today_str and f_time and f_time <= now_time_str:
+                        s["available"] = False
 
-                    # 유효한 빈좌석만 필터링 및 경량화 저장
-                    avail = [s for s in month_seats if s.get("available")]
-                    compact_avail = [
+                avail = [s for s in month_seats if s.get("available")]
+                compact_avail = [
+                    {
+                        "date": s["date"],
+                        "flight_number": s["flight_number"],
+                        "departure_time": s.get("departure_time", ""),
+                        "booking_class": s["booking_class"],
+                    }
+                    for s in avail
+                ]
+
+                scanned_routes[route_key] = {
+                    "direction": d_dir,
+                    "departure": dep,
+                    "departure_name": dep_name,
+                    "arrival": arr,
+                    "arrival_name": arr_name,
+                    "flights": compact_avail,
+                }
+                total_seats_found += len(compact_avail)
+
+                if avail:
+                    scanned_summaries.append(
                         {
-                            "date": s["date"],
-                            "flight_number": s["flight_number"],
-                            "departure_time": s.get("departure_time", ""),
-                            "booking_class": s["booking_class"]
-                        }
-                        for s in avail
-                    ]
-                    all_routes_data[route_key]["flights"].extend(compact_avail)
-
-                    if avail:
-                        destinations_summary.append({
-                            "direction": direction,
+                            "direction": d_dir,
                             "departure": dep,
                             "departure_name": dep_name,
                             "destination": arr,
                             "destination_name": arr_name,
-                            "month": ym,
+                            "month": clean_month,
                             "total_seats": len(avail),
                             "classes": sorted(list(set(s["booking_class"] for s in avail))),
-                            "dates": sorted(list(set(s["date"] for s in avail)))
-                        })
+                            "dates": sorted(list(set(s["date"] for s in avail))),
+                        }
+                    )
 
-                    # WAF 부하 방지를 위한 랜덤 딜레이 (0.8s ~ 1.5s)
-                    await asyncio.sleep(random.uniform(0.8, 1.5))
-                except Exception as e:
-                    logger.error(f"  [{direction}] {dep}->{arr} {ym} 실패: {e}")
+                if idx + 1 < len(routes_to_scan):
+                    await asyncio.sleep(random.uniform(1.0, 2.0))
+            except Exception as e:
+                logger.error(f"  [{d_dir}] {dep}->{arr} {clean_month} 조회 실패: {e}")
 
-            # 노선 간 쿨다운 (1.5s ~ 2.5s)
-            await asyncio.sleep(random.uniform(1.5, 2.5))
-
-        # 메타데이터 및 최종 저장 객체
-        dataset = {
-            "updated_at": datetime.datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S (KST)"),
-            "departure": target_departure,
-            "departure_name": MAJOR_AIRPORTS.get(target_departure, target_departure),
-            "booking_window_days": 361,
-            "start_date": today_str,
-            "end_date": max_date_str,
-            "months": months_to_scan,
-            "airports": MAJOR_AIRPORTS,
-            "regions": DESTINATIONS_BY_REGION,
-            "destinations_summary": destinations_summary,
-            "routes_data": all_routes_data
-        }
-
-        total_seats_found = sum(len(r.get("flights", [])) for r in all_routes_data.values())
-        if not destinations_summary or total_seats_found == 0:
+        if total_seats_found == 0:
             logger.error(
-                f"❌ 오류: 수집된 유효 좌석 데이터가 0건입니다 (destinations_summary={len(destinations_summary)}, flights={total_seats_found}). "
-                f"네트워크 차단, 세션 오류 등으로 인해 정상 데이터를 받지 못했으므로 기존 {OUTPUT_PATH} 파일을 보존하고 비정상 종료합니다."
+                f"오류: 선택한 조건(월={clean_month}, 도시={target_cities})에서 수집된 유효 좌석 데이터가 0건입니다. "
+                f"기존 {OUTPUT_PATH} 파일을 보존하고 종료합니다."
             )
             sys.exit(1)
 
+        existing = load_existing_dataset(OUTPUT_PATH) if merge_existing else {}
+        merged_routes = dict(existing.get("routes_data", {}))
+        merged_summaries = list(existing.get("destinations_summary", []))
+        merged_months = set(existing.get("months", []))
+        merged_months.add(clean_month)
+
+        # 이번 스캔 대상 (route_key, clean_month) 항목만 교체 병합
+        scanned_route_keys = set(scanned_routes.keys())
+        for rk, new_route in scanned_routes.items():
+            prev_route = merged_routes.get(rk)
+            if prev_route and merge_existing:
+                kept_flights = [
+                    f for f in prev_route.get("flights", [])
+                    if not (f.get("date") or f.get("d") or "").startswith(clean_month)
+                ]
+                new_route["flights"] = kept_flights + new_route["flights"]
+            merged_routes[rk] = new_route
+
+        merged_summaries = [
+            item for item in merged_summaries
+            if not (
+                item.get("month") == clean_month
+                and f"{item.get('departure')}_{item.get('destination')}" in scanned_route_keys
+            )
+        ]
+        merged_summaries.extend(scanned_summaries)
+
+        dataset = {
+            "updated_at": datetime.datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S (KST)"),
+            "departure": clean_dep,
+            "departure_name": MAJOR_AIRPORTS.get(clean_dep, clean_dep),
+            "last_query": {
+                "month": clean_month,
+                "cities": target_cities,
+                "departure": clean_dep,
+                "direction": clean_dir,
+            },
+            "booking_window_days": 361,
+            "start_date": today_str,
+            "end_date": max_date_str,
+            "months": sorted(list(merged_months)),
+            "airports": MAJOR_AIRPORTS,
+            "regions": DESTINATIONS_BY_REGION,
+            "destinations_summary": merged_summaries,
+            "routes_data": merged_routes,
+        }
+
         with open(OUTPUT_PATH, "w", encoding="utf-8") as f:
-            json.dump(dataset, f, ensure_ascii=False, separators=(',', ':'))
+            json.dump(dataset, f, ensure_ascii=False, separators=(",", ":"))
 
-        logger.info(f"성공! 총 {total_seats_found}건의 좌석 데이터셋이 저장되었습니다: {OUTPUT_PATH}")
-
+        logger.info(
+            f"성공! 월={clean_month}, 도시={target_cities} 기준 총 {total_seats_found}건의 좌석 데이터가 저장되었습니다: {OUTPUT_PATH}"
+        )
     finally:
         await finder.close()
 
-if __name__ == "__main__":
-    # 기본 14개월(최대 예약 가능 범위 361일) 빌드
-    months_count = 14
-    if len(sys.argv) > 1:
-        try:
-            months_count = int(sys.argv[1])
-        except ValueError:
-            pass
 
-    asyncio.run(build_static_dataset(max_months=months_count))
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="선택한 월(MM/YYYYMM)과 도시(공항코드)만 우선 조회해 정적 데이터셋을 갱신합니다."
+    )
+    parser.add_argument(
+        "-m", "--month",
+        default=None,
+        help="조회할 월 (예: 03 또는 202703). 미지정 시 이번 달",
+    )
+    parser.add_argument(
+        "-c", "--cities",
+        default="NRT",
+        help="조회할 해외 도시 공항코드(쉼표 구분, 예: NRT 또는 NRT,KIX). 기본값: NRT",
+    )
+    parser.add_argument(
+        "-d", "--departure",
+        default="ICN",
+        help="기준 한국 공항코드 (ICN, GMP, PUS). 기본값: ICN",
+    )
+    parser.add_argument(
+        "--direction",
+        default="BOTH",
+        choices=["BOTH", "OUTBOUND", "INBOUND"],
+        help="조회 방향 (BOTH: 출국+귀국, OUTBOUND: 출국만, INBOUND: 귀국만)",
+    )
+    parser.add_argument(
+        "--replace",
+        action="store_true",
+        help="기존 데이터와 병합하지 않고 이번에 조회한 조건만 단독 저장",
+    )
+    return parser.parse_args()
+
+
+if __name__ == "__main__":
+    args = parse_args()
+    today_kst = datetime.datetime.now(KST).date()
+    dep_code = (args.departure or "ICN").strip().upper()
+    month_ym = normalize_month(args.month, today_kst)
+    city_list = parse_cities(args.cities, dep_code)
+
+    asyncio.run(
+        build_targeted_dataset(
+            target_month=month_ym,
+            target_cities=city_list,
+            target_departure=dep_code,
+            direction=args.direction,
+            merge_existing=not args.replace,
+        )
+    )

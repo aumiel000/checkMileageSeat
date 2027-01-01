@@ -1,11 +1,37 @@
 name: KAL Award Seat Web Dataset Builder
 
 on:
-  schedule:
-    # 매시 정각마다 자동 실행 (UTC 기준 0분, 1시간 주기, WAF 밴 방지)
-    - cron: '0 * * * *'
-  # GitHub 웹사이트에서 언제든 [Run workflow] 버튼으로 즉시 실행 가능
+  # 자동 주기(cron) 실행은 중단하고, 선택한 월/도시 기준 수동 실행(workflow_dispatch)만 지원합니다.
   workflow_dispatch:
+    inputs:
+      month:
+        description: '조회할 월 (예: 03 또는 202703)'
+        required: true
+        default: '02'
+        type: string
+      city:
+        description: '조회할 해외 도시 공항코드 (예: NRT 또는 NRT,KIX)'
+        required: true
+        default: 'NRT'
+        type: string
+      departure:
+        description: '기준 출발 공항'
+        required: true
+        default: 'ICN'
+        type: choice
+        options:
+          - ICN
+          - GMP
+          - PUS
+      direction:
+        description: '조회 방향 (BOTH: 출국+귀국, OUTBOUND: 출국만, INBOUND: 귀국만)'
+        required: true
+        default: 'BOTH'
+        type: choice
+        options:
+          - BOTH
+          - OUTBOUND
+          - INBOUND
 
 concurrency:
   group: kal-dataset-builder
@@ -17,7 +43,7 @@ permissions:
 jobs:
   build-dataset:
     runs-on: self-hosted
-    timeout-minutes: 30
+    timeout-minutes: 15
 
     defaults:
       run:
@@ -37,9 +63,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Build Web Dataset for GitHub Pages (Up to 14 Months)
+      - name: Build Dataset for Selected Month & City
+        env:
+          INPUT_MONTH: ${{ github.event.inputs.month }}
+          INPUT_CITY: ${{ github.event.inputs.city }}
+          INPUT_DEPARTURE: ${{ github.event.inputs.departure }}
+          INPUT_DIRECTION: ${{ github.event.inputs.direction }}
         run: |
-          python src/build_static_data.py 14
+          python src/build_static_data.py --month "%INPUT_MONTH%" --cities "%INPUT_CITY%" --departure "%INPUT_DEPARTURE%" --direction "%INPUT_DIRECTION%"
 
       - name: Commit & push updated dataset to GitHub Pages
         run: |
@@ -48,7 +79,7 @@ jobs:
           git add docs/data/latest_seats.json
           git diff --cached --quiet docs/data/latest_seats.json
           if errorlevel 1 (
-            git commit -m "chore: auto-update award seat dataset [skip ci]" && git push origin main
+            git commit -m "chore: update targeted award seat dataset [skip ci]" && git push origin main
           ) else (
             echo No changes in latest_seats.json to commit.
           )
