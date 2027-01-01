@@ -121,18 +121,18 @@
         </div>
 
         <div>
-          <label class="block text-[11px] font-bold text-slate-200 uppercase mb-1">조회할 도시 (City)</label>
-          <select id="search-city" onchange="onFilterChange()" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none">
-            <!-- populated by JS -->
-          </select>
-        </div>
-
-        <div>
-          <label class="block text-[11px] font-bold text-slate-200 uppercase mb-1">기준 출발 공항</label>
+          <label class="block text-[11px] font-bold text-slate-200 uppercase mb-1">출발 공항 (From)</label>
           <select id="search-dep" onchange="onFilterChange()" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none">
             <option value="ICN" selected>서울/인천 (ICN)</option>
             <option value="GMP">서울/김포 (GMP)</option>
             <option value="PUS">부산/김해 (PUS)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-slate-200 uppercase mb-1">조회할 도시 (To)</label>
+          <select id="search-city" onchange="onFilterChange()" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none">
+            <!-- populated by JS -->
           </select>
         </div>
 
