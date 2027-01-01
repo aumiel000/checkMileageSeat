@@ -7,12 +7,12 @@ on:
       month:
         description: '조회할 월 (예: 03 또는 202703)'
         required: true
-        default: '02'
+        default: '01'
         type: string
       city:
-        description: '조회할 해외 도시 공항코드 (예: NRT 또는 NRT,KIX)'
+        description: '조회할 해외 도시 공항코드 또는 지역명 (예: LAX, JFK 또는 NORTH_AMERICA)'
         required: true
-        default: 'NRT'
+        default: 'LAX'
         type: string
       departure:
         description: '기준 출발 공항'
@@ -32,6 +32,15 @@ on:
           - BOTH
           - OUTBOUND
           - INBOUND
+      source:
+        description: '데이터 소스 (both: zoommytrip + 대한항공 확인, zoommytrip: 공개 JSON만, koreanair: 대한항공만)'
+        required: false
+        default: 'both'
+        type: choice
+        options:
+          - both
+          - zoommytrip
+          - koreanair
 
 concurrency:
   group: kal-dataset-builder
@@ -69,8 +78,10 @@ jobs:
           INPUT_CITY: ${{ github.event.inputs.city }}
           INPUT_DEPARTURE: ${{ github.event.inputs.departure }}
           INPUT_DIRECTION: ${{ github.event.inputs.direction }}
+          INPUT_SOURCE: ${{ github.event.inputs.source }}
         run: |
-          python src/build_static_data.py --month "%INPUT_MONTH%" --cities "%INPUT_CITY%" --departure "%INPUT_DEPARTURE%" --direction "%INPUT_DIRECTION%"
+          if "%INPUT_SOURCE%"=="" set "INPUT_SOURCE=both"
+          python src/build_static_data.py --month "%INPUT_MONTH%" --cities "%INPUT_CITY%" --departure "%INPUT_DEPARTURE%" --direction "%INPUT_DIRECTION%" --source "%INPUT_SOURCE%"
 
       - name: Commit & push updated dataset to GitHub Pages
         run: |

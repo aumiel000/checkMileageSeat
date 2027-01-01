@@ -7,7 +7,7 @@ import os
 import random
 import re
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 # Ensure utf-8 stdout on Windows
 if sys.platform == "win32":
@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from config import MAJOR_AIRPORTS, DESTINATIONS_BY_REGION
 from kal_seat_finder import KALAwardFinder
+from zoommytrip_fetcher import ZoomMyTripFetcher
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("build_static_data")
@@ -33,6 +34,20 @@ OUTPUT_PATH = os.path.join(
 )
 
 KST = datetime.timezone(datetime.timedelta(hours=9))
+
+REGION_ALIASES = {
+    "NORTH_AMERICA": "AMERICA",
+    "NA": "AMERICA",
+    "AMERICA": "AMERICA",
+    "US": "AMERICA",
+    "EUROPE": "EUROPE",
+    "EU": "EUROPE",
+    "OCEANIA": "OCEANIA",
+    "JAPAN": "JAPAN",
+    "JP": "JAPAN",
+    "SOUTHEAST_ASIA": "SOUTHEAST_ASIA",
+    "ASIA": "SOUTHEAST_ASIA",
+}
 
 
 def normalize_month(raw_month: Optional[str], today: datetime.date) -> str:
@@ -62,17 +77,23 @@ def normalize_month(raw_month: Optional[str], today: datetime.date) -> str:
 
 
 def parse_cities(raw_cities: Optional[str], departure: str) -> List[str]:
-    """쉼표로 구분된 도시 공항코드 목록을 파싱하고 검증합니다."""
+    """쉼표로 구분된 도시 공항코드 또는 지역 별칭(NORTH_AMERICA 등)을 파싱합니다."""
     if not raw_cities or not str(raw_cities).strip():
-        return ["NRT"]
+        return ["LAX"]
 
     tokens = [t.strip().upper() for t in re.split(r"[,\s]+", str(raw_cities).strip()) if t.strip()]
     cities: List[str] = []
-    for code in tokens:
-        if code == departure or not re.fullmatch(r"[A-Z]{3}", code):
+    for tok in tokens:
+        if tok in REGION_ALIASES:
+            region_key = REGION_ALIASES[tok]
+            for code in DESTINATIONS_BY_REGION.get(region_key, {}).get("airports", []):
+                if code != departure and code not in cities:
+                    cities.append(code)
             continue
-        if code not in cities:
-            cities.append(code)
+        if tok == departure or not re.fullmatch(r"[A-Z]{3}", tok):
+            continue
+        if tok not in cities:
+            cities.append(tok)
 
     if not cities:
         raise ValueError(f"유효한 도착 도시 공항코드(3자리 영문)가 없습니다: {raw_cities}")
@@ -92,6 +113,47 @@ def load_existing_dataset(path: str) -> Dict[str, Any]:
         return {}
 
 
+def deduplicate_flights(flights: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    동일한 (date, flight_number, departure_time, booking_class) 항공편 중복을 제거하고
+    출처(sources) 정보를 통합합니다.
+    """
+    merged: Dict[Tuple[str, str, str, str], Dict[str, Any]] = {}
+    for f in flights:
+        key = (
+            f.get("date", ""),
+            f.get("flight_number", "-") or "-",
+            f.get("departure_time", "") or "",
+            f.get("booking_class", ""),
+        )
+        src = f.get("source")
+        if key not in merged:
+            entry = {
+                "date": key[0],
+                "flight_number": key[1],
+                "departure_time": key[2],
+                "booking_class": key[3],
+            }
+            if src:
+                entry["sources"] = [src]
+            if f.get("is_new"):
+                entry["is_new"] = True
+            merged[key] = entry
+        else:
+            existing_entry = merged[key]
+            if src:
+                srcs = existing_entry.setdefault("sources", [])
+                if src not in srcs:
+                    srcs.append(src)
+            if f.get("is_new"):
+                existing_entry["is_new"] = True
+
+    return sorted(
+        merged.values(),
+        key=lambda x: (x["date"], x["departure_time"], x["flight_number"], x["booking_class"]),
+    )
+
+
 def merge_dataset_update(
     existing: Dict[str, Any],
     scanned_routes: Dict[str, Dict[str, Any]],
@@ -104,6 +166,7 @@ def merge_dataset_update(
     today_str: str,
     max_date_str: str,
     merge_existing: bool = True,
+    source_records_update: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """
     기존 데이터셋에 새로 조회한 (노선, 월) 데이터를 반영합니다.
@@ -118,6 +181,7 @@ def merge_dataset_update(
     }
     merged_summaries: List[Dict[str, Any]] = list(base.get("destinations_summary", []))
     merged_fetched: Dict[str, str] = dict(base.get("fetched_records", {}))
+    merged_sources: Dict[str, Dict[str, Any]] = dict(base.get("source_records", {}))
 
     scanned_route_keys = set(scanned_routes.keys())
 
@@ -144,7 +208,10 @@ def merge_dataset_update(
         else:
             merged_routes.pop(rk, None)
 
-        merged_fetched[f"{rk}_{clean_month}"] = updated_at
+        rec_key = f"{rk}_{clean_month}"
+        merged_fetched[rec_key] = updated_at
+        if source_records_update and rec_key in source_records_update:
+            merged_sources[rec_key] = source_records_update[rec_key]
 
     # 2. 동일한 (노선, 월)의 기존 요약 삭제 후 새 요약 반영
     merged_summaries = [
@@ -176,6 +243,7 @@ def merge_dataset_update(
             "direction": clean_dir,
         },
         "fetched_records": merged_fetched,
+        "source_records": merged_sources,
         "booking_window_days": 361,
         "start_date": today_str,
         "end_date": max_date_str,
@@ -193,10 +261,14 @@ async def build_targeted_dataset(
     target_departure: str = "ICN",
     direction: str = "BOTH",
     merge_existing: bool = True,
+    source_mode: str = "both",
 ):
     """
     사용자가 지정한 특정 월(YYYYMM)과 특정 도시(공항코드)만 우선 조회하여
     docs/data/latest_seats.json 을 생성/병합 갱신합니다.
+    - source_mode='both': 내여행찾아줌(zoommytrip.kr) 공개 JSON + 대한항공 공식 확인 통합
+    - source_mode='zoommytrip': 내여행찾아줌 공개 JSON만 고속 조회 (브라우저 불필요)
+    - source_mode='koreanair': 대한항공 공식 페이지만 조회
     동일한 (노선, 월)을 다시 조회하면 기존 데이터는 삭제되고 새 데이터로 교체됩니다.
     """
     os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
@@ -215,6 +287,10 @@ async def build_targeted_dataset(
     if clean_dir not in ("BOTH", "OUTBOUND", "INBOUND"):
         clean_dir = "BOTH"
 
+    clean_source = (source_mode or "both").strip().lower()
+    if clean_source not in ("both", "zoommytrip", "koreanair"):
+        clean_source = "both"
+
     routes_to_scan: List[Dict[str, str]] = []
     if clean_dir in ("BOTH", "OUTBOUND"):
         for city in target_cities:
@@ -223,16 +299,23 @@ async def build_targeted_dataset(
         for city in target_cities:
             routes_to_scan.append({"direction": "INBOUND", "dep": city, "arr": clean_dep})
 
-    finder = KALAwardFinder()
+    use_zoom = clean_source in ("both", "zoommytrip")
+    use_kal = clean_source in ("both", "koreanair")
+
+    zoom_fetcher = ZoomMyTripFetcher() if use_zoom else None
+    kal_finder = KALAwardFinder() if use_kal else None
+
     scanned_routes: Dict[str, Dict[str, Any]] = {}
     scanned_summaries: List[Dict[str, Any]] = []
-    total_raw_flights = 0
+    source_records_update: Dict[str, Dict[str, Any]] = {}
+    successful_route_checks = 0
     total_seats_found = 0
+    kal_consecutive_failures = 0
 
     try:
         logger.info(
             f"선택 조건 데이터 빌드 시작: 월={clean_month}, 기준공항={clean_dep}, "
-            f"도시={target_cities}, 방향={clean_dir} (총 {len(routes_to_scan)}개 노선)"
+            f"도시={target_cities}, 방향={clean_dir}, 소스={clean_source} (총 {len(routes_to_scan)}개 노선)"
         )
 
         for idx, r in enumerate(routes_to_scan):
@@ -242,67 +325,113 @@ async def build_targeted_dataset(
             dep_name = MAJOR_AIRPORTS.get(dep, dep)
             arr_name = MAJOR_AIRPORTS.get(arr, arr)
             route_key = f"{dep}_{arr}"
+            rec_key = f"{route_key}_{clean_month}"
 
             logger.info(f"[{idx + 1}/{len(routes_to_scan)}] [{d_dir}] {dep_name}({dep}) -> {arr_name}({arr}) ({clean_month})")
 
-            try:
-                month_seats = await finder.fetch_month_seats(dep, arr, clean_month)
-                total_raw_flights += len(month_seats)
+            combined_raw: List[Dict[str, Any]] = []
+            route_sources: List[str] = []
+            zoom_collected_at = ""
+            zoom_source_url = ""
+            kal_status = "미실행"
+            route_answered = False
 
-                for s in month_seats:
-                    f_date = s.get("date", "")
-                    f_time = s.get("departure_time", "")
-                    if f_date < today_str or f_date > max_date_str:
-                        s["available"] = False
-                    elif f_date == today_str and f_time and f_time <= now_time_str:
-                        s["available"] = False
+            # 1) zoommytrip.kr 공식 공개 JSON 조회
+            if zoom_fetcher:
+                try:
+                    z_seats, z_meta = zoom_fetcher.fetch_month_seats(dep, arr, clean_month)
+                    if z_meta.get("continent_available"):
+                        route_answered = True
+                        route_sources.append("zoommytrip")
+                        zoom_collected_at = z_meta.get("collected_at", "")
+                        zoom_source_url = z_meta.get("source_url", "https://zoommytrip.kr/")
+                        combined_raw.extend(z_seats)
+                        logger.info(f"  [zoommytrip] {len(z_seats)}건 확인 (수집시각: {zoom_collected_at or '미표기'})")
+                    else:
+                        logger.info(f"  [zoommytrip] 해당 대륙/월 데이터 없음")
+                except Exception as e:
+                    logger.warning(f"  [zoommytrip] 조회 오류: {e}")
 
-                avail = [s for s in month_seats if s.get("available")]
-                compact_avail = [
-                    {
-                        "date": s["date"],
-                        "flight_number": s["flight_number"],
-                        "departure_time": s.get("departure_time", ""),
-                        "booking_class": s["booking_class"],
-                    }
-                    for s in avail
-                ]
+            # 2) 대한항공 공식 홈페이지 조회 (연속 2회 실패 시 추가 지연 방지를 위해 나머지 노선 스킵)
+            if kal_finder and kal_consecutive_failures < 2:
+                try:
+                    kal_seats = await kal_finder.fetch_month_seats(dep, arr, clean_month, max_retries=1)
+                    if len(kal_seats) > 0:
+                        kal_consecutive_failures = 0
+                        route_answered = True
+                        route_sources.append("koreanair")
+                        kal_status = f"정상 ({len([s for s in kal_seats if s.get('available')])}건)"
+                        for s in kal_seats:
+                            if s.get("available"):
+                                s["source"] = "koreanair"
+                                combined_raw.append(s)
+                        logger.info(f"  [koreanair] {len(kal_seats)}건 중 가능 {len([s for s in kal_seats if s.get('available')])}건")
+                    else:
+                        kal_consecutive_failures += 1
+                        kal_status = "응답 없음 (API 보안/차단)"
+                        logger.warning("  [koreanair] 빈 응답/차단 감지")
+                except Exception as e:
+                    kal_consecutive_failures += 1
+                    kal_status = f"오류 ({e})"
+                    logger.warning(f"  [koreanair] 조회 실패: {e}")
+            elif kal_finder and kal_consecutive_failures >= 2:
+                kal_status = "건너뜀 (연속 응답 없음)"
 
-                if len(month_seats) > 0:
-                    scanned_routes[route_key] = {
-                        "direction": d_dir,
-                        "departure": dep,
-                        "departure_name": dep_name,
-                        "arrival": arr,
-                        "arrival_name": arr_name,
-                        "flights": compact_avail,
-                    }
-                    total_seats_found += len(compact_avail)
+            # 과거 날짜 / 361일 초과 필터링 및 중복 제거
+            valid_raw: List[Dict[str, Any]] = []
+            for s in combined_raw:
+                f_date = s.get("date", "")
+                f_time = s.get("departure_time", "")
+                if f_date < today_str or f_date > max_date_str:
+                    continue
+                if f_date == today_str and f_time and f_time <= now_time_str:
+                    continue
+                valid_raw.append(s)
 
-                    if avail:
-                        scanned_summaries.append(
-                            {
-                                "direction": d_dir,
-                                "departure": dep,
-                                "departure_name": dep_name,
-                                "destination": arr,
-                                "destination_name": arr_name,
-                                "month": clean_month,
-                                "total_seats": len(avail),
-                                "classes": sorted(list(set(s["booking_class"] for s in avail))),
-                                "dates": sorted(list(set(s["date"] for s in avail))),
-                            }
-                        )
+            compact_avail = deduplicate_flights(valid_raw)
 
-                if idx + 1 < len(routes_to_scan):
-                    await asyncio.sleep(random.uniform(1.0, 2.0))
-            except Exception as e:
-                logger.error(f"  [{d_dir}] {dep}->{arr} {clean_month} 조회 실패: {e}")
+            if route_answered:
+                successful_route_checks += 1
+                scanned_routes[route_key] = {
+                    "direction": d_dir,
+                    "departure": dep,
+                    "departure_name": dep_name,
+                    "arrival": arr,
+                    "arrival_name": arr_name,
+                    "flights": compact_avail,
+                }
+                total_seats_found += len(compact_avail)
 
-        if total_raw_flights == 0:
+                source_records_update[rec_key] = {
+                    "sources": route_sources,
+                    "zoommytrip_collected_at": zoom_collected_at,
+                    "zoommytrip_url": zoom_source_url,
+                    "koreanair_status": kal_status,
+                }
+
+                if compact_avail:
+                    scanned_summaries.append(
+                        {
+                            "direction": d_dir,
+                            "departure": dep,
+                            "departure_name": dep_name,
+                            "destination": arr,
+                            "destination_name": arr_name,
+                            "month": clean_month,
+                            "total_seats": len(compact_avail),
+                            "classes": sorted(list(set(s["booking_class"] for s in compact_avail))),
+                            "dates": sorted(list(set(s["date"] for s in compact_avail))),
+                            "sources": route_sources,
+                        }
+                    )
+
+            if kal_finder and kal_consecutive_failures < 2 and idx + 1 < len(routes_to_scan):
+                await asyncio.sleep(random.uniform(0.6, 1.2))
+
+        if successful_route_checks == 0:
             logger.error(
-                f"오류: 선택한 조건(월={clean_month}, 도시={target_cities})에서 정상 항공편 응답을 받지 못했습니다(0건). "
-                f"네트워크 차단 또는 API 오류로 판단하여 기존 {OUTPUT_PATH} 파일을 보존하고 종료합니다."
+                f"오류: 선택한 조건(월={clean_month}, 도시={target_cities})에서 어느 소스에서도 유효한 응답을 받지 못했습니다. "
+                f"기존 {OUTPUT_PATH} 파일을 보존하고 종료합니다."
             )
             sys.exit(1)
 
@@ -320,21 +449,23 @@ async def build_targeted_dataset(
             today_str=today_str,
             max_date_str=max_date_str,
             merge_existing=merge_existing,
+            source_records_update=source_records_update,
         )
 
         with open(OUTPUT_PATH, "w", encoding="utf-8") as f:
             json.dump(dataset, f, ensure_ascii=False, separators=(",", ":"))
 
         logger.info(
-            f"성공! 월={clean_month}, 도시={target_cities} 기준 총 {total_seats_found}건의 좌석 데이터가 반영되었습니다: {OUTPUT_PATH}"
+            f"성공! 월={clean_month}, 도시={target_cities} 기준 총 {total_seats_found}건({successful_route_checks}개 노선 응답)이 반영되었습니다: {OUTPUT_PATH}"
         )
     finally:
-        await finder.close()
+        if kal_finder:
+            await kal_finder.close()
 
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="선택한 월(MM/YYYYMM)과 도시(공항코드)만 우선 조회해 정적 데이터셋을 갱신합니다."
+        description="선택한 월(MM/YYYYMM)과 도시(공항코드)만 조회해 정적 데이터셋을 갱신합니다."
     )
     parser.add_argument(
         "-m", "--month",
@@ -343,8 +474,8 @@ def parse_args():
     )
     parser.add_argument(
         "-c", "--cities",
-        default="NRT",
-        help="조회할 해외 도시 공항코드(쉼표 구분, 예: NRT 또는 NRT,KIX). 기본값: NRT",
+        default="LAX",
+        help="조회할 해외 도시 공항코드 또는 지역명(쉼표 구분, 예: LAX 또는 LAX,JFK 또는 NORTH_AMERICA)",
     )
     parser.add_argument(
         "-d", "--departure",
@@ -356,6 +487,12 @@ def parse_args():
         default="BOTH",
         choices=["BOTH", "OUTBOUND", "INBOUND"],
         help="조회 방향 (BOTH: 출국+귀국, OUTBOUND: 출국만, INBOUND: 귀국만)",
+    )
+    parser.add_argument(
+        "--source",
+        default="both",
+        choices=["both", "zoommytrip", "koreanair"],
+        help="데이터 소스 (both: zoommytrip + 대한항공 공식 확인, zoommytrip: 공개 JSON만, koreanair: 대한항공만)",
     )
     parser.add_argument(
         "--replace",
@@ -379,5 +516,6 @@ if __name__ == "__main__":
             target_departure=dep_code,
             direction=args.direction,
             merge_existing=not args.replace,
+            source_mode=args.source,
         )
     )

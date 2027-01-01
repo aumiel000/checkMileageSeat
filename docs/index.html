@@ -344,17 +344,17 @@
       ICN: '서울/인천', GMP: '서울/김포', PUS: '부산/김해',
       NRT: '도쿄/나리타', HND: '도쿄/하네다', KIX: '오사카/간사이', FUK: '후쿠오카', CTS: '삿포로/치토세', OKA: '오키나와',
       BKK: '방콕/수완나품', DAD: '다낭', SIN: '싱가포르', DPS: '발리', GUM: '괌', TPE: '타이베이', HKG: '홍콩', CEB: '세부', HAN: '하노이', SGN: '호치민',
-      HNL: '호놀룰루(하와이)', LAX: '로스앤젤레스', JFK: '뉴욕/JFK', SFO: '샌프란시스코', SEA: '시애틀', ORD: '시카고', LAS: '라스베이거스', YVR: '밴쿠버', YYZ: '토론토',
-      CDG: '파리/샤를드골', LHR: '런던/히드로', FCO: '로마', FRA: '프랑크푸르트', BCN: '바르셀로나', ZRH: '취리히',
-      SYD: '시드니', AKL: '오클랜드', BNE: '브리즈번'
+      LAX: '로스앤젤레스', JFK: '뉴욕/JFK', EWR: '뉴욕/뉴어크', SFO: '샌프란시스코', HNL: '호놀룰루(하와이)', SEA: '시애틀', ORD: '시카고', LAS: '라스베이거스', ATL: '애틀랜타', BOS: '보스턴', DFW: '댈러스', IAD: '워싱턴', YVR: '밴쿠버', YYZ: '토론토',
+      CDG: '파리/샤를드골', LHR: '런던/히드로', FCO: '로마', FRA: '프랑크푸르트', BCN: '바르셀로나', ZRH: '취리히', AMS: '암스테르담', BUD: '부다페스트', IST: '이스탄불', LIS: '리스본', MAD: '마드리드', MXP: '밀라노', PRG: '프라하', VIE: '빈',
+      SYD: '시드니', AKL: '오클랜드', BNE: '브리즈번', MEL: '멜버른'
     };
 
     const DEFAULT_REGIONS = {
+      AMERICA: { name: '🇺🇸 미주/하와이/캐나다', airports: ['LAX', 'JFK', 'EWR', 'SFO', 'HNL', 'SEA', 'ORD', 'LAS', 'ATL', 'BOS', 'DFW', 'IAD', 'YVR', 'YYZ'] },
+      EUROPE: { name: '🇪🇺 유럽', airports: ['CDG', 'LHR', 'FCO', 'FRA', 'BCN', 'ZRH', 'AMS', 'BUD', 'IST', 'LIS', 'MAD', 'MXP', 'PRG', 'VIE'] },
+      OCEANIA: { name: '🌊 대양주', airports: ['SYD', 'AKL', 'BNE', 'MEL'] },
       JAPAN: { name: '🇯🇵 일본', airports: ['NRT', 'HND', 'KIX', 'FUK', 'CTS', 'OKA'] },
-      SOUTHEAST_ASIA: { name: '🌴 동남아/대만/홍콩/괌', airports: ['BKK', 'DAD', 'SIN', 'DPS', 'GUM', 'TPE', 'HKG', 'CEB', 'HAN', 'SGN'] },
-      AMERICA: { name: '🇺🇸 미주/하와이', airports: ['HNL', 'LAX', 'JFK', 'SFO', 'SEA', 'ORD', 'LAS', 'YVR', 'YYZ'] },
-      EUROPE: { name: '🇪🇺 유럽', airports: ['CDG', 'LHR', 'FCO', 'FRA', 'BCN', 'ZRH'] },
-      OCEANIA: { name: '🌊 대양주', airports: ['SYD', 'AKL', 'BNE'] }
+      SOUTHEAST_ASIA: { name: '🌴 동남아/대만/홍콩/괌', airports: ['BKK', 'DAD', 'SIN', 'DPS', 'GUM', 'TPE', 'HKG', 'CEB', 'HAN', 'SGN'] }
     };
 
     const CLASS_META = {
@@ -503,11 +503,11 @@
 
       const savedCity = localStorage.getItem(STORAGE_KEY_LAST_CITY);
       const lastQueryCity = globalDataset?.last_query?.cities?.[0];
-      const candidate = prevVal || lastQueryCity || savedCity || 'NRT';
+      const candidate = prevVal || lastQueryCity || savedCity || 'LAX';
       if (Array.from(select.options).some(o => o.value === candidate)) {
         select.value = candidate;
       } else {
-        select.value = 'NRT';
+        select.value = 'LAX';
       }
       updateCityChipStyles();
     }
@@ -635,9 +635,11 @@
         const fClass = f.c || f.booking_class || '';
         const key = `${fDate}|${fNum}|${fTime}`;
         if (!map.has(key)) {
-          map.set(key, { date: fDate, flight_number: fNum, departure_time: fTime, classes: new Set() });
+          map.set(key, { date: fDate, flight_number: fNum, departure_time: fTime, classes: new Set(), is_new: false });
         }
-        if (fClass) map.get(key).classes.add(fClass);
+        const entry = map.get(key);
+        if (fClass) entry.classes.add(fClass);
+        if (f.is_new) entry.is_new = true;
       });
 
       return Array.from(map.values())
@@ -701,10 +703,14 @@
           return `<a href="${cUrl}" target="_blank" class="inline-block text-[11px] px-2 py-0.5 rounded-full hover:opacity-80 transition ${meta.badge}" title="${meta.label} (${c}) 예매 바로가기">${meta.label} (${c})</a>`;
         }).join('<span class="text-slate-300 font-bold mx-1">/</span>');
 
+        const newBadge = g.is_new
+          ? `<span class="ml-1 inline-block text-[10px] font-black bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded">NEW</span>`
+          : '';
+
         tbody.innerHTML += `
           <tr class="hover:bg-blue-50/40 transition">
             <td class="py-2.5 px-3 font-semibold text-slate-800 whitespace-nowrap">${formatDateWithDay(g.date)}</td>
-            <td class="py-2.5 px-3 font-bold text-kal-navy whitespace-nowrap">${g.flight_number}</td>
+            <td class="py-2.5 px-3 font-bold text-kal-navy whitespace-nowrap">${g.flight_number}${newBadge}</td>
             <td class="py-2.5 px-3 text-slate-600 font-mono text-xs whitespace-nowrap">${g.departure_time}</td>
             <td class="py-2.5 px-3">
               <div class="flex flex-wrap items-center gap-y-1">${classBadgesHtml}</div>
@@ -771,12 +777,29 @@
       const cityName = getAirportName(city);
       const outFetchedAt = globalDataset.fetched_records?.[`${dep}_${city}_${month}`];
       const inFetchedAt = globalDataset.fetched_records?.[`${city}_${dep}_${month}`];
-      const fetchedNote = (outFetchedAt || inFetchedAt)
-        ? ` · 이 조건 수집 시각: ${outFetchedAt || inFetchedAt}`
-        : ' · 아직 이 월/도시 데이터 미수집';
+      const srcRec = globalDataset.source_records?.[`${dep}_${city}_${month}`]
+        || globalDataset.source_records?.[`${city}_${dep}_${month}`];
+
+      let sourceParts = [];
+      if (srcRec?.sources?.includes('zoommytrip')) {
+        const zTime = srcRec.zoommytrip_collected_at ? ` (${srcRec.zoommytrip_collected_at})` : '';
+        const zUrl = srcRec.zoommytrip_url || 'https://zoommytrip.kr/';
+        sourceParts.push(`출처: <a href="${zUrl}" target="_blank" class="text-kal-blue underline font-semibold">내여행찾아줌(zoommytrip.kr)</a>${zTime}`);
+      }
+      if (srcRec?.sources?.includes('koreanair')) {
+        sourceParts.push(`대한항공 공식 확인됨`);
+      } else if (srcRec?.koreanair_status && srcRec.koreanair_status !== '미실행') {
+        sourceParts.push(`대한항공 공식: ${srcRec.koreanair_status}`);
+      }
+
+      const fetchedNote = sourceParts.length > 0
+        ? ` · ${sourceParts.join(' · ')}`
+        : ((outFetchedAt || inFetchedAt)
+          ? ` · 이 조건 수집 시각: ${outFetchedAt || inFetchedAt}`
+          : ' · 아직 이 월/도시 데이터 미수집');
 
       document.getElementById('results-title').innerText = `${mStr} · ${cityName} (${city}) 마일리지 좌석`;
-      document.getElementById('results-sub').innerText = `기준 공항: ${depName}(${dep}) · 좌석 등급(${selectedClasses.join(', ') || '없음'})${fetchedNote}`;
+      document.getElementById('results-sub').innerHTML = `기준 공항: ${depName}(${dep}) · 좌석 등급(${selectedClasses.join(', ') || '없음'})${fetchedNote}`;
 
       document.getElementById('outbound-title').innerText = `${depName}(${dep}) ➔ ${cityName}(${city})`;
       document.getElementById('inbound-title').innerText = `${cityName}(${city}) ➔ ${depName}(${dep})`;
@@ -1067,7 +1090,8 @@
               month: inputs.month,
               city: inputs.city,
               departure: inputs.departure,
-              direction: inputs.direction
+              direction: inputs.direction,
+              source: 'both'
             }
           })
         });

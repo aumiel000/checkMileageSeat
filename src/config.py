@@ -37,10 +37,15 @@ MAJOR_AIRPORTS = {
     "HNL": "호놀룰루(하와이)",
     "LAX": "로스앤젤레스",
     "JFK": "뉴욕/JFK",
+    "EWR": "뉴욕/뉴어크",
     "SFO": "샌프란시스코",
     "SEA": "시애틀",
     "ORD": "시카고",
     "LAS": "라스베이거스",
+    "ATL": "애틀랜타",
+    "BOS": "보스턴",
+    "DFW": "댈러스",
+    "IAD": "워싱턴",
     "YVR": "밴쿠버",
     "YYZ": "토론토",
     "LHR": "런던/히드로",
@@ -49,12 +54,21 @@ MAJOR_AIRPORTS = {
     "FRA": "프랑크푸르트",
     "BCN": "바르셀로나",
     "ZRH": "취리히",
+    "AMS": "암스테르담",
+    "BUD": "부다페스트",
+    "IST": "이스탄불",
+    "LIS": "리스본",
+    "MAD": "마드리드",
+    "MXP": "밀라노",
+    "PRG": "프라하",
+    "VIE": "빈",
     "SYD": "시드니",
     "AKL": "오클랜드",
+    "BNE": "브리즈번",
+    "MEL": "멜버른",
     "CEB": "세부",
     "HAN": "하노이",
-    "SGN": "호치민",
-    "BNE": "브리즈번"
+    "SGN": "호치민"
 }
 
 # 지역별 주요 목적지 분류
@@ -64,20 +78,20 @@ DESTINATIONS_BY_REGION = {
         "airports": ["NRT", "HND", "KIX", "FUK", "CTS", "OKA"]
     },
     "SOUTHEAST_ASIA": {
-        "name": "🌴 동남아/대만/홍콩",
-        "airports": ["BKK", "DAD", "SIN", "DPS", "TPE", "HKG", "CEB", "HAN", "SGN"]
+        "name": "🌴 동남아/대만/홍콩/괌",
+        "airports": ["BKK", "DAD", "SIN", "DPS", "GUM", "TPE", "HKG", "CEB", "HAN", "SGN"]
     },
     "AMERICA": {
-        "name": "🇺🇸 미주/하와이/괌",
-        "airports": ["HNL", "GUM", "LAX", "SFO", "JFK", "SEA", "LAS", "ORD", "YVR", "YYZ"]
+        "name": "🇺🇸 미주/하와이/캐나다",
+        "airports": ["LAX", "JFK", "EWR", "SFO", "HNL", "SEA", "ORD", "LAS", "ATL", "BOS", "DFW", "IAD", "YVR", "YYZ"]
     },
     "EUROPE": {
         "name": "🇪🇺 유럽",
-        "airports": ["CDG", "LHR", "FCO", "FRA", "BCN", "ZRH"]
+        "airports": ["CDG", "LHR", "FCO", "FRA", "BCN", "ZRH", "AMS", "BUD", "IST", "LIS", "MAD", "MXP", "PRG", "VIE"]
     },
     "OCEANIA": {
         "name": "🌊 대양주(호주/뉴질랜드)",
-        "airports": ["SYD", "AKL", "BNE"]
+        "airports": ["SYD", "AKL", "BNE", "MEL"]
     }
 }
 
